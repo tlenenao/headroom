@@ -34,13 +34,11 @@ private const val MUSE_ORIGIN = "https://muse.ai"
 
 /** Clears cookies left by an interrupted sign-in before the next app session begins. */
 internal fun clearStaleMuseWebProfiles() {
-    val supported =
-        runCatching {
-            androidx.webkit.WebViewFeature.isFeatureSupported(
-                androidx.webkit.WebViewFeature.MULTI_PROFILE,
-            )
-        }.getOrDefault(false)
-    if (!supported) return
+    if (
+        !androidx.webkit.WebViewFeature.isFeatureSupported(
+            androidx.webkit.WebViewFeature.MULTI_PROFILE,
+        )
+    ) return
     val store = ProfileStore.getInstance()
     store.allProfileNames
         .filter { it.startsWith("headroom-muse-") }
@@ -57,6 +55,10 @@ internal fun clearStaleMuseWebProfiles() {
  * The cookie is copied into the encrypted credential store; the browser profile is cleared when
  * this step leaves composition.
  */
+// The only call site is guarded by WebViewFeature.MULTI_PROFILE in ApiKeyStep. Lint cannot
+// follow that feature check across the composable boundary, so suppress its interprocedural false
+// positive here; clearStaleMuseWebProfiles performs its own local runtime check.
+@SuppressLint("RequiresFeature")
 @Composable
 internal fun MuseWebSessionStep(
     state: SignInState.ApiKey,
