@@ -11,7 +11,6 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,8 +42,8 @@ class ProviderWebSessionProfileTest {
         }
 
         try {
-            setCookie(isolatedCookieManager, "account-a")
-            setCookie(retainedCookieManager, "account-b")
+            setCookie(instrumentation, isolatedCookieManager, "account-a")
+            setCookie(instrumentation, retainedCookieManager, "account-b")
 
             assertEquals("session=account-a", isolatedCookieManager.getCookie(TEST_URL))
             assertEquals("session=account-b", retainedCookieManager.getCookie(TEST_URL))
@@ -64,17 +63,27 @@ class ProviderWebSessionProfileTest {
             assertEquals("session=account-b", retainedCookieManager.getCookie(TEST_URL))
         } finally {
             instrumentation.runOnMainSync {
-                runCatching { webView.destroy() }
+                try {
+                    webView.destroy()
+                } catch (_: RuntimeException) {
+                    // The WebView may already have been destroyed by the successful path.
+                }
                 clearStaleProviderWebProfiles(isolatedPrefix)
             }
         }
     }
 
-    private fun setCookie(manager: CookieManager, value: String) {
+    private fun setCookie(
+        instrumentation: androidx.test.platform.app.InstrumentationRegistry,
+        manager: CookieManager,
+        value: String,
+    ) {
         val completed = CountDownLatch(1)
-        manager.setCookie(TEST_URL, "session=$value; Path=/; Secure") { completed.countDown() }
+        instrumentation.getInstrumentation().runOnMainSync {
+            manager.setCookie(TEST_URL, "session=$value; Path=/; Secure") { completed.countDown() }
+            manager.flush()
+        }
         assertTrue("Cookie write did not complete", completed.await(5, TimeUnit.SECONDS))
-        manager.flush()
     }
 
     private fun awaitCookie(manager: CookieManager, expected: String?) {
