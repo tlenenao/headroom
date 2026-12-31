@@ -7,6 +7,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import dev.sebastiano.headroom.auth.AuthMethods
+import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.TokenStore
 import dev.sebastiano.headroom.data.account.AccountQuotaFetcher
 import dev.sebastiano.headroom.data.account.AndroidSignInNotifier
@@ -112,6 +113,10 @@ public class DataGraph(
 ) {
     private val appContext = context.applicationContext
 
+    /** All real provider auth operations, backed by the same encrypted account store. */
+    public val providerAuthConnectors: ProviderAuthConnectorRegistry =
+        authMethods.connectorRegistry(tokenStore)
+
     private val storage = openHeadroomStorage(appContext, scope)
 
     /** The user's hub. While there is one, it has the accounts, and the app's own ones wait. */
@@ -189,6 +194,7 @@ public class DataGraph(
             store = tokenStore,
             accounts = SignInAlertingRepository(roomRepository, signInAlerts),
             fetchers = quotaFetchers,
+            authConnectors = providerAuthConnectors,
             onSignedIn = restoreCredentials::createRestoreCredential,
             onAllSignedOut = restoreCredentials::clearRestoreCredential,
         )
