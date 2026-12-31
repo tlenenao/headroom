@@ -134,6 +134,8 @@ public class AuthMethods(
             Provider.Copilot -> AuthMethod.DeviceCode(DeviceCodeFlow(copilot, clock))
             Provider.Kimi -> AuthMethod.DeviceCode(DeviceCodeFlow(kimi, clock))
             Provider.Muse -> AuthMethod.DeviceCode(DeviceCodeFlow(muse, clock))
+            // Muse Web signs in through its isolated Android WebView and stores a session cookie.
+            Provider.MuseWeb -> AuthMethod.ApiKey(provider)
             Provider.ZAi,
             Provider.OpenCodeGo -> AuthMethod.ApiKey(provider)
         }
