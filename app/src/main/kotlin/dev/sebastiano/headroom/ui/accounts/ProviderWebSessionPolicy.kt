@@ -25,9 +25,15 @@ internal data class ProviderWebSessionPolicy(
 
     /** Stable across recompositions and restarts for an account; unique for a new sign-in. */
     fun profileName(accountId: String?): String {
+        // Encode the complete identifier instead of sanitizing it: sanitization can map distinct
+        // account IDs (for example "a/b" and "ab") to the same WebView profile.
         val suffix =
             accountId
-                ?.filter { it.isLetterOrDigit() || it == '-' }
+                ?.takeIf { it.isNotEmpty() }
+                ?.encodeToByteArray()
+                ?.joinToString(separator = "") { byte ->
+                    byte.toUByte().toString(16).padStart(2, '0')
+                }
                 ?.takeIf { it.isNotEmpty() }
                 ?: UUID.randomUUID().toString()
         return "$profilePrefix$suffix"
