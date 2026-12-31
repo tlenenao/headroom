@@ -136,3 +136,10 @@
 - Ces changements CI sont poussés ; le résultat du workflow associé au dernier commit doit encore
   être récupéré. Les runs déclenchés par les commits intermédiaires ont été annulés par
   `cancel-in-progress` pendant les mises à jour successives et ne constituent pas une validation.
+
+- Métadonnées Muse Web alignées dans les deux registres : `WebSession`, `ManualCookie` et
+  `WebViewSession` sont déclarés, car les deux parcours sont réellement présents dans
+  `ProviderWebSessionStep` (WebView AndroidX isolée ou saisie manuelle si MULTI_PROFILE absent).
+- Correction d'isolation UI : le champ cookie manuel est maintenant mémorisé par `accountId`.
+  Un changement de compte réinitialise donc la saisie et ne peut pas réutiliser le cookie tapé
+  pour le compte précédent.
