@@ -29,11 +29,17 @@ jobs:
       - name: Set up JDK, Android SDK and Gradle
         uses: ./.github/actions/setup-ci
 
-      - name: Run connector tests
-        run: ./gradlew :core:quota:jvmTest :core:auth:jvmTest
+      - name: Run connector and sign-in manager tests
+        run: ./gradlew :core:quota:jvmTest :core:auth:jvmTest :core:storage:testDebugUnitTest
 
       - name: Run Android unit tests
         run: ./gradlew :app:testDebugUnitTest
+
+      - name: Enable KVM for the managed emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
 
       - name: Run Android WebView profile instrumented tests
         run: ./gradlew :app:pixel9api37DebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
