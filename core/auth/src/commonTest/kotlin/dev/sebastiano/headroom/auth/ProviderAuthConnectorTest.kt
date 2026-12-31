@@ -79,7 +79,14 @@ class ProviderAuthConnectorTest {
             Provider.entries.map { it.id }.toSet(),
             registry.all().map { it.provider.id }.toSet(),
         )
-        assertEquals(setOf(ProviderAuthMethod.WebSession), registry.get(Provider.MuseWeb).metadata.methods)
+        assertEquals(
+            setOf(
+                ProviderAuthMethod.WebSession,
+                ProviderAuthMethod.ManualCookie,
+                ProviderAuthMethod.WebViewSession,
+            ),
+            registry.get(Provider.MuseWeb).metadata.methods,
+        )
         assertEquals(setOf(ProviderAuthMethod.DeviceCode), registry.get(Provider.Muse).metadata.methods)
     }
 
