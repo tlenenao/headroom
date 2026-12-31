@@ -1,0 +1,75 @@
+package dev.sebastiano.headroom.auth
+
+import dev.sebastiano.headroom.model.Provider
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlinx.coroutines.test.runTest
+
+class ProviderAuthConnectorTest {
+    @Test
+    fun `registry exposes only implemented sign in methods`() {
+        val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), InMemoryTokenStore())
+
+        assertEquals(setOf(ProviderAuthMethod.WebSession), connector.metadata.methods)
+        assertIs<AuthMethod.ApiKey>(connector.beginSignIn())
+        assertEquals("muse-web", connector.metadata.provider.id)
+    }
+
+    @Test
+    fun `two accounts of one provider persist and restore independently`() = runTest {
+        val store = InMemoryTokenStore()
+        val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), store)
+        val first = TokenSet(
+            provider = Provider.MuseWeb,
+            kind = CredentialKind.WebSession,
+            accessToken = "session-cookie-one",
+            refreshToken = null,
+            expiresAt = null,
+            label = "one",
+        )
+        val second = first.copy(accessToken = "session-cookie-two", label = "two")
+
+        val savedFirst = assertNotNull(connector.persist("muse-account-one", first))
+        val savedSecond = assertNotNull(connector.persist("muse-account-two", second))
+
+        assertEquals("session-cookie-one", connector.restore("muse-account-one")?.accessToken)
+        assertEquals("session-cookie-two", connector.restore("muse-account-two")?.accessToken)
+        assertEquals(savedFirst.accountId, connector.restore("muse-account-one")?.accountId)
+        assertEquals(savedSecond.accountId, connector.restore("muse-account-two")?.accountId)
+    }
+
+    @Test
+    fun `removing one account leaves other accounts untouched`() = runTest {
+        val store = InMemoryTokenStore()
+        val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), store)
+        val tokens = TokenSet(
+            provider = Provider.MuseWeb,
+            kind = CredentialKind.WebSession,
+            accessToken = "cookie",
+            refreshToken = null,
+            expiresAt = null,
+        )
+        connector.persist("account-a", tokens)
+        connector.persist("account-b", tokens.copy(accessToken = "other-cookie"))
+
+        connector.removeAccount("account-a")
+
+        assertNull(connector.restore("account-a"))
+        assertEquals("other-cookie", connector.restore("account-b")?.accessToken)
+    }
+
+    @Test
+    fun `registry rejects duplicate provider identities`() {
+        val store = InMemoryTokenStore()
+        val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), store)
+        val registry = ProviderAuthConnectorRegistry(listOf(connector))
+
+        kotlin.test.assertFailsWith<IllegalArgumentException> {
+            registry.register(ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), store))
+        }
+        assertEquals(connector, registry.getById("muse-web"))
+    }
+}
