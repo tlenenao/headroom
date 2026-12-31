@@ -173,10 +173,15 @@ public class AuthMethods(
      * Builds the operational authentication registry for every provider in the application.
      * Each connector shares this instance's real sign-in flows and the supplied encrypted store.
      */
-    public fun connectorRegistry(store: TokenStore): ProviderAuthConnectorRegistry =
-        ProviderAuthConnectorRegistry(
-            Provider.entries.map { provider -> ProviderAuthConnector(provider, this, store) },
+    public fun connectorRegistry(store: TokenStore): ProviderAuthConnectorRegistry {
+        // Every provider connector shares the same per-account refresh coalescer.
+        val credentials = credentialProvider(store)
+        return ProviderAuthConnectorRegistry(
+            Provider.entries.map { provider ->
+                ProviderAuthConnector(provider, this, store, credentials)
+            },
         )
+    }
 
     /** A [CredentialProvider] over [store] that refreshes with [refreshers]. */
     public fun credentialProvider(store: TokenStore): CredentialProvider =
