@@ -30,7 +30,7 @@ jobs:
         uses: ./.github/actions/setup-ci
 
       - name: Run connector, sign-in manager and storage tests
-        run: ./gradlew :core:quota:jvmTest :core:auth:jvmTest :core:storage:jvmTest :core:storage:testAndroidHostTest
+        run: ./gradlew :core:quota:jvmTest :core:auth:jvmTest :core:storage:jvmTest :core:storage:testAndroidHostTest --stacktrace
 
       - name: Run Android unit tests
         run: ./gradlew :app:testDebugUnitTest
