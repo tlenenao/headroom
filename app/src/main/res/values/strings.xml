@@ -484,6 +484,14 @@
     <string name="signin_device_open">Open %1$s</string>
     <string name="signin_device_waiting">Waiting for you to confirm</string>
     <string name="signin_key_body">Paste your API key. Headroom stores it encrypted on this device only.</string>
+    <string name="muse_web_browser_body">Sign in to your Muse account in this private browser session. Its cookies are isolated from your other browser sessions.</string>
+    <string name="muse_web_browser_use_session">Use this Muse session</string>
+    <string name="muse_web_browser_no_session">No signed-in Muse session was found. Sign in above, then try again.</string>
+    <string name="muse_web_manual_cookie_body">This WebView does not support isolated browser profiles. Update Android System WebView or paste the Muse session cookie manually.</string>
+    <string name="muse_web_hub_cookie_body">Paste the Muse session cookie. It is sent to your Headroom Hub and encrypted before storage. Only do this with your own Hub over HTTPS.</string>
+    <string name="muse_web_cookie_label">Muse session cookie</string>
+    <string name="muse_web_cookie_submit">Save session</string>
+    <string name="muse_web_cookie_rejected">Muse did not accept this session cookie. Sign in again and try once more.</string>
     <string name="signin_key_label">API key</string>
     <string name="signin_key_submit">Save key</string>
     <string name="signin_key_rejected">This key does not look right. Check that you copied all of it.</string>

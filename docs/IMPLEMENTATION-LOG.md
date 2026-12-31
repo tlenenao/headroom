@@ -13,20 +13,21 @@
   Les runs suivants terminés (`16703388`, `0f786d62`) sont verts.
 - Non compilé localement (dépôts Google et Maven inaccessibles).
 
-### Intégration Muse Web — première tranche
+### Intégration Muse Web — fournisseur et connexion WebView
 
-- Ajout de `Provider.MuseWeb` avec l’identifiant persistant distinct `muse-web` ; `Provider.Muse` reste Muse Code.
-- Ajout de l’adaptation `MuseWebQuotaFetcher` au registre commun : quota hebdomadaire et solde de rechargement sont reportés séparément.
-- Ajout du type de credential `WebSession`. Le parcours provisoire accepte un cookie de session saisi manuellement ; il est conservé dans le champ chiffré `accessToken` du stockage de credentials et n’a aucun refresher.
-- Mise à jour des logos, couleurs, widgets, données de démonstration, écran de connexion, faux contrôleur et page de comptes du Hub.
-- Ajout de tests ciblés de classification d’authentification, de registre et de contrôleur de démonstration.
+- Ajout de `Provider.MuseWeb` avec l’identifiant persistant distinct `muse-web` ; `Provider.Muse` reste Muse Code et possède son propre logo.
+- Ajout de `MuseWebQuotaFetcher` au registre commun : quota hebdomadaire et solde de rechargement sont reportés séparément.
+- Ajout du type de credential `WebSession`. Le cookie est conservé dans le champ chiffré `accessToken` et n’a aucun refresher.
+- Ajout d’une WebView Android avec profil AndroidX WebKit multiprofil, profil dérivé du compte, navigation HTTPS limitée à `muse.ai` et ses sous-domaines, extraction du cookie depuis le profil isolé et nettoyage des cookies / WebStorage à la sortie.
+- Fallback de saisie manuelle si le multiprofil n’est pas pris en charge ; le parcours Hub précise que le cookie est transmis au Hub et nécessite HTTPS.
+- Mise à jour des logos, couleurs, widgets, données de démonstration, faux contrôleur, écrans de connexion et page de comptes du Hub.
+- Tests ciblés ajoutés pour le registre des fournisseurs et la classification des credentials. La CI Android est en cours de vérification.
 
-### Prochaine tâche : connexion Muse Web par WebView
+### Prochaine tâche : durcir et valider Muse Web
 
-- Remplacer la saisie manuelle par une WebView Android avec un profil isolé par compte Muse Web ; ne jamais réutiliser le profil Chrome ni celui d’un autre compte.
-- Extraire uniquement les cookies nécessaires au domaine Muse, les persister via le stockage chiffré, et ne jamais les exposer dans les logs, sauvegardes ou états UI.
-- Ajouter ajout/reauth dédié, déconnexion effaçant le profil WebView correspondant, détection de session révoquée et reconnexion.
-- Ajouter des tests de cloisonnement multi-comptes, d’expiration, de reconnexion et de non-fuite des cookies.
-- Vérifier le support Hub : ne pas activer la saisie de cookies dans le Hub sans transport sécurisé et modèle de secret adapté.
+- Tests Android instrumentés du cloisonnement des profils, du nettoyage à l’annulation et à la reconnexion, de la capture des cookies et du comportement quand MULTI_PROFILE n’est pas supporté.
+- Vérifier sur appareil réel le parcours Muse, les redirections OIDC, les cookies effectivement nécessaires et les réponses 401 / 403.
+- Ajouter un test d’intégration de `MuseWebQuotaFetcher` couvrant le quota hebdomadaire, le solde de rechargement et l’expiration de session.
+- Vérifier les flux Hub, notamment le chiffrement au repos et l’absence de cookie dans les logs / pages de diagnostic.
 
 Ensuite : Grok grand public.
