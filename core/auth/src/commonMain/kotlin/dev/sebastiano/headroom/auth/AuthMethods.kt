@@ -10,6 +10,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 
+private val MUSE_COOKIE = Regex("""(?:__Secure-|__Host-)?[A-Za-z0-9_=-]+=[^ ;,]+(?:; ?(?:__Secure-|__Host-)?[A-Za-z0-9_=-]+=[^ ;,]+)*""")
+
 /** How the user signs in to one provider, ready to use. */
 public sealed interface AuthMethod {
     public val provider: Provider
@@ -42,12 +44,16 @@ public sealed interface AuthMethod {
         public fun tokens(key: String, label: String? = null): TokenSet {
             val trimmed = key.trim()
             if (trimmed.isEmpty()) throw AuthException.SignInFailed("Enter an API key")
-            if (trimmed.any(Char::isWhitespace)) {
+            val isMuseWebSession = provider == Provider.MuseWeb
+            if (!isMuseWebSession && trimmed.any(Char::isWhitespace)) {
                 throw AuthException.SignInFailed("An API key cannot contain spaces")
+            }
+            if (isMuseWebSession && !MUSE_COOKIE.matches(trimmed)) {
+                throw AuthException.SignInFailed("Enter a valid Muse web session cookie")
             }
             return TokenSet(
                 provider = provider,
-                kind = CredentialKind.ApiKey,
+                kind = if (isMuseWebSession) CredentialKind.WebSession else CredentialKind.ApiKey,
                 accessToken = trimmed,
                 refreshToken = null,
                 expiresAt = null,

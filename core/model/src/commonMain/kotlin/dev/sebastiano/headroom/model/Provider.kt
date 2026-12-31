@@ -12,7 +12,8 @@ public enum class Provider(public val id: String, public val displayName: String
     JetBrains("jetbrains", "JetBrains AI"),
     // This connector is the separate developer product Muse Code, not the consumer Muse app.
     // Keep the persisted id stable so existing accounts are not orphaned.
-    Muse("muse", "Muse Code");
+    Muse("muse", "Muse Code"),
+    MuseWeb("muse-web", "Muse");
 
     /**
      * True when each window is its own allowance, like JetBrains licences and workspace seats,

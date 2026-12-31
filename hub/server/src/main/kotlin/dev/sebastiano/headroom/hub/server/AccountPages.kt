@@ -191,6 +191,7 @@ private fun howToSignIn(provider: Provider): String =
         Provider.Grok,
         Provider.Kimi,
         Provider.Muse -> "Type a short code on a web page"
+        Provider.MuseWeb -> "Sign in to muse.ai and provide the browser session cookie"
     }
 
 internal fun HTML.removeAccountPage(account: HubAccount, others: List<HubAccount>) =

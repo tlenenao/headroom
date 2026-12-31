@@ -40,7 +40,31 @@ public class QuotaFetchers(fetchers: List<QuotaFetcher>) {
                     OpenCodeGoQuotaFetcher(httpClient, clock),
                     JetBrainsQuotaFetcher(httpClient, clock, jetBrainsLog),
                     MuseQuotaFetcher(httpClient, clock),
+                    MuseWebQuotaFetcher(MuseWebUsageReader(httpClient, clock)),
                 ),
             )
     }
+}
+
+/** Adapts the consumer Muse web reader to the common quota registry. */
+private class MuseWebQuotaFetcher(private val reader: MuseWebUsageReader) : QuotaFetcher {
+    override val provider: Provider = Provider.MuseWeb
+
+    override suspend fun fetch(credentials: ProviderCredentials): dev.sebastiano.headroom.model.QuotaResult =
+        when (val result = reader.read(credentials.accessToken)) {
+            is MuseWebResult.Success -> {
+                val usage = result.usage
+                dev.sebastiano.headroom.model.QuotaResult.Success(
+                    dev.sebastiano.headroom.model.QuotaSnapshot(
+                        provider = provider,
+                        accountId = credentials.accountId.orEmpty(),
+                        planLabel = usage.planLabel,
+                        windows = listOf(usage.weekly),
+                        fetchedAt = usage.fetchedAt,
+                        balance = usage.extraBalance,
+                    ),
+                )
+            }
+            is MuseWebResult.Failed -> result.failure
+        }
 }

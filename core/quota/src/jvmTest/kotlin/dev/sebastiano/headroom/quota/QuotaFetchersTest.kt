@@ -17,6 +17,7 @@ class QuotaFetchersTest {
         for (provider in Provider.entries) {
             assertEquals(provider, fetchers[provider].provider)
         }
+        assertTrue(fetchers.getOrNull(Provider.MuseWeb) != null)
     }
 
     @Test

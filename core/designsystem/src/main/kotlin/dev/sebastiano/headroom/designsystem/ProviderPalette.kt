@@ -35,6 +35,7 @@ object ProviderPalette {
             Provider.Copilot -> 305f
             Provider.JetBrains -> 350f
             Provider.Muse -> 215f
+            Provider.MuseWeb -> 205f
         }
 
     fun colors(provider: Provider, primary: Color, dark: Boolean): ProviderColors {

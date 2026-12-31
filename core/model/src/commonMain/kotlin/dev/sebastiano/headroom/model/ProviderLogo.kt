@@ -36,7 +36,8 @@ public val Provider.logo: ProviderLogo
             Provider.ZAi -> ProviderLogo(ZAI, MODELS_DEV_VIEWPORT)
             Provider.OpenCodeGo -> ProviderLogo(OPENCODE, SMALL_VIEWPORT)
             Provider.JetBrains -> ProviderLogo(JETBRAINS, SMALL_VIEWPORT, JETBRAINS_INSET)
-            Provider.Muse -> ProviderLogo(META, MODELS_DEV_VIEWPORT)
+            Provider.Muse,
+            Provider.MuseWeb -> ProviderLogo(META, MODELS_DEV_VIEWPORT)
         }
 
 private const val MODELS_DEV_VIEWPORT = 40f

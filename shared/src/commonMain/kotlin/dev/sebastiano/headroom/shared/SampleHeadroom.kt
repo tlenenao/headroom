@@ -114,6 +114,7 @@ private class SampleDeviceSession(provider: Provider) : DeviceSession {
             Provider.Copilot -> "https://github.com/login/device"
             Provider.Kimi -> "https://www.kimi.com/code/authorize_device"
             Provider.Muse -> "https://auth.meta.com/device"
+            Provider.MuseWeb -> "https://muse.ai"
             Provider.ZAi -> "https://zcode.z.ai"
             else -> "https://cursor.com"
         }

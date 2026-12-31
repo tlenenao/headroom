@@ -214,14 +214,24 @@ private fun DeviceCodeStep(state: SignInState.DeviceCode, actions: AccountsActio
 private fun ApiKeyStep(state: SignInState.ApiKey, actions: AccountsActions, isOnHub: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-            stringResource(if (isOnHub) R.string.signin_key_body_hub else R.string.signin_key_body),
+            text = when {
+                state.provider == dev.sebastiano.headroom.model.Provider.MuseWeb ->
+                    "Sign in to muse.ai in your browser, then paste the session cookie. It is encrypted on this device and only sent to muse.ai."
+                isOnHub -> stringResource(R.string.signin_key_body_hub)
+                else -> stringResource(R.string.signin_key_body)
+            },
             style = MaterialTheme.typography.bodyLarge,
         )
         var key by remember { mutableStateOf("") }
         OutlinedTextField(
             value = key,
             onValueChange = { key = it },
-            label = { Text(stringResource(R.string.signin_key_label)) },
+            label = {
+                Text(
+                    if (state.provider == dev.sebastiano.headroom.model.Provider.MuseWeb) "Muse session cookie"
+                    else stringResource(R.string.signin_key_label),
+                )
+            },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -236,7 +246,10 @@ private fun ApiKeyStep(state: SignInState.ApiKey, actions: AccountsActions, isOn
         )
         Button(onClick = { actions.onSubmitApiKey(key) }, modifier = Modifier.fillMaxWidth()) {
             ButtonIcon(HeadroomIcons.Key)
-            Text(stringResource(R.string.signin_key_submit))
+            Text(
+                if (state.provider == dev.sebastiano.headroom.model.Provider.MuseWeb) "Save session"
+                else stringResource(R.string.signin_key_submit),
+            )
         }
     }
 }

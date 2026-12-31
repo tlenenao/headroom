@@ -35,6 +35,7 @@ struct ProviderAvatar: View {
         case "opencode-go": (PolarShape(lobes: 12, depth: 0.105), Color(red: 0.32, green: 0.48, blue: 0.08))
         case "jetbrains": (PolarShape(lobes: 4, depth: 0.08), Color(red: 0.75, green: 0.18, blue: 0.39))
         case "muse": (PolarShape(lobes: 6, depth: 0.065), Color(red: 0.10, green: 0.41, blue: 0.58))
+        case "muse-web": (PolarShape(lobes: 6, depth: 0.065), Color(red: 0.08, green: 0.38, blue: 0.54))
         default: (PolarShape(lobes: 0, depth: 0), .secondary)
         }
     }
