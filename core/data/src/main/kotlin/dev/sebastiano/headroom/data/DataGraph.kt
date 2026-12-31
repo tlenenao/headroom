@@ -113,9 +113,12 @@ public class DataGraph(
 ) {
     private val appContext = context.applicationContext
 
+    /** One shared per-account refresh coordinator for quota reads and auth connector operations. */
+    public val credentialProvider = authMethods.credentialProvider(tokenStore)
+
     /** All real provider auth operations, backed by the same encrypted account store. */
     public val providerAuthConnectors: ProviderAuthConnectorRegistry =
-        authMethods.connectorRegistry(tokenStore)
+        authMethods.connectorRegistry(tokenStore, credentialProvider)
 
     private val storage = openHeadroomStorage(appContext, scope)
 
@@ -124,7 +127,7 @@ public class DataGraph(
         AppHub(appContext, credentialCipher, hubConnector, isVisible, scope + hubContext)
 
     private val accountFetcher =
-        AccountQuotaFetcher(authMethods.credentialProvider(tokenStore), quotaFetchers, resetClients)
+        AccountQuotaFetcher(credentialProvider, quotaFetchers, resetClients)
 
     /** The user's app settings: used or left, and how often to sync in the background. */
     public val settings: SettingsRepository = HubOrOwnSettings(storage.settings, hub.link.live)
