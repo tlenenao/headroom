@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 
@@ -36,13 +37,13 @@ import androidx.webkit.WebViewCompat
 internal fun ProviderWebSessionStep(
     policy: ProviderWebSessionPolicy,
     accountId: String?,
+    modifier: Modifier = Modifier,
     body: String,
     submitLabel: String,
     invalidSessionMessage: String,
     sessionRejected: Boolean,
     validateSession: (String) -> Boolean = { it.isNotBlank() },
     onSession: (String) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val profileName = remember(policy.profilePrefix, accountId) { policy.profileName(accountId) }
     val profileStore = remember { ProfileStore.getInstance() }
@@ -95,7 +96,7 @@ internal fun ProviderWebSessionStep(
                                 )
 
                             override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
-                                val uri = android.net.Uri.parse(url)
+                                val uri = url.toUri()
                                 return !policy.allows(uri.scheme, uri.host, uri.port)
                             }
 
@@ -140,6 +141,6 @@ internal fun ProviderWebSessionStep(
 }
 
 private fun ProviderWebSessionPolicy.allowsStartUrl(): Boolean {
-    val uri = android.net.Uri.parse(startUrl)
+    val uri = startUrl.toUri()
     return allows(uri.scheme, uri.host, uri.port)
 }
