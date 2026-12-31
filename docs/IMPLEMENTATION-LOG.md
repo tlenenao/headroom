@@ -8,7 +8,7 @@
 - Workflow Android APK vert sur `0f786d62` (run 53026600561) : tests des connecteurs, tests de `:app`,
   lint de `:app` et APK de debug. Ce n'est pas `./gradlew check` complet : le workflow CI ne tourne que
   sur `main` et les pull requests.
-- Correction du commentaire de `Provider.Muse` (`\n` littéraux).
+- Correction du commentaire de `Provider.Muse` (`\\n` littéraux).
 - Run 3 de la CI en échec avant ces changements, sans rapport publié ; cause non identifiée.
   Les runs suivants terminés (`16703388`, `0f786d62`) sont verts.
 - Non compilé localement (dépôts Google et Maven inaccessibles).
@@ -24,14 +24,23 @@
 - Tests ciblés ajoutés pour le registre des fournisseurs et la classification des credentials. La CI Android est en cours de vérification.
 
 - Correction CI : `AuthMethods.forProvider` ne couvrait pas `Provider.MuseWeb`, ce qui faisait échouer `:core:auth:compileKotlinJvm` avant les tests. La méthode de connexion Muse Web est maintenant explicitement enregistrée comme credential de session Web (la connexion réelle reste gérée par la WebView Android). Commit `031fc49`. La CI relancée par ce push doit confirmer la correction.
-
 - Correction CI suivante : le workflow passait les tests des connecteurs mais échouait dans `:hub:accounts:compileKotlinJvm`, car `CredentialKind.WebSession` n'était pas pris en charge par l'export/import des comptes Hub. Ajout du type de transport `MovedSignIn.WEB_SESSION`, de ses conversions dans `MoveExport` et `MoveContent`, et de tests d'export ainsi que de transfert Hub chiffré. Commits `a89965f`, `8cf3254`, `48bf6b4`, `93a21f0`, `3ef1276`. Validation CI déclenchée par le dernier push.
 
-### Prochaine tâche : durcir et valider Muse Web
+### Première tranche du moteur générique — politique de sessions Web
 
-- Tests Android instrumentés du cloisonnement des profils, du nettoyage à l’annulation et à la reconnexion, de la capture des cookies et du comportement quand MULTI_PROFILE n’est pas supporté.
-- Vérifier sur appareil réel le parcours Muse, les redirections OIDC, les cookies effectivement nécessaires et les réponses 401 / 403.
-- Ajouter un test d’intégration de `MuseWebQuotaFetcher` couvrant le quota hebdomadaire, le solde de rechargement et l’expiration de session.
-- Vérifier les flux Hub, notamment le chiffrement au repos et l’absence de cookie dans les logs / pages de diagnostic.
+- Constat de conception : le stockage, l'historique, les erreurs, le renommage, la suppression et la sérialisation des comptes sont déjà indexés par `accountId`, et non par fournisseur. Le moteur doit préserver ce modèle.
+- Extraction d'une politique WebView réutilisable (`ProviderWebSessionPolicy`) : URL de départ HTTPS, liste blanche de domaines, contrôle de port, activation explicite de JavaScript / DOM storage et nom de profil propre à chaque compte.
+- Muse Web est rebranché sur cette politique ; les règles de navigation et l'isolation du profil ne sont plus codées en dur dans le composable.
+- Ajout d'une primitive de nettoyage des profils interrompus, paramétrée par préfixe fournisseur.
+- Tests ajoutés pour les domaines autorisés, les domaines ressemblants, les schémas / ports refusés et l'isolation des noms de profils.
+- Validation locale non exécutée dans cet environnement. Le résultat de la CI déclenchée par le push sera consigné après vérification.
+
+### Prochaine tranche
+
+- Extraire le composable WebView complet en composant générique configurable et ajouter des tests instrumentés Android du cycle de vie réel des profils.
+- Introduire le contrat `ProviderConnector` qui réunit métadonnées, stratégies d'authentification, capacités de session et lecteur de quotas, puis faire consommer ce registre par les chemins de connexion et de synchronisation.
+- Ajouter des limites de concurrence par fournisseur au rafraîchissement global ; conserver la coalescence actuelle par compte.
+- Vérifier sur appareil réel les cookies, redirections OIDC et réponses d'expiration de Muse Web.
+- Étudier ensuite les adapters grand public Grok, Mistral / Le Chat et Claude sans supposer d'endpoints non vérifiés.
 
 Ensuite : Grok grand public.

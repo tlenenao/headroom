@@ -28,12 +28,13 @@ import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import dev.sebastiano.headroom.R
 import dev.sebastiano.headroom.signin.SignInState
-import java.util.UUID
 
-private const val MUSE_ORIGIN = "https://muse.ai"
+/** Clears provider profiles left by an interrupted sign-in before the next app session begins. */
+internal fun clearStaleMuseWebProfiles() =
+    clearStaleProviderWebProfiles(MUSE_WEB_SESSION_POLICY.profilePrefix)
 
-/** Clears cookies left by an interrupted sign-in before the next app session begins. */
-internal fun clearStaleMuseWebProfiles() {
+/** Shared cleanup for every provider that opts into isolated AndroidX WebView profiles. */
+internal fun clearStaleProviderWebProfiles(profilePrefix: String) {
     if (
         !androidx.webkit.WebViewFeature.isFeatureSupported(
             androidx.webkit.WebViewFeature.MULTI_PROFILE,
@@ -41,7 +42,7 @@ internal fun clearStaleMuseWebProfiles() {
     ) return
     val store = ProfileStore.getInstance()
     store.allProfileNames
-        .filter { it.startsWith("headroom-muse-") }
+        .filter { it.startsWith(profilePrefix) }
         .forEach { name ->
             store.getProfile(name)?.let { profile ->
                 profile.cookieManager.removeAllCookies { profile.cookieManager.flush() }
@@ -51,13 +52,14 @@ internal fun clearStaleMuseWebProfiles() {
 }
 
 /**
- * A private, account-scoped WebView profile. Only Muse and its subdomains can load.
- * The cookie is copied into the encrypted credential store; the browser profile is cleared when
- * this step leaves composition.
+ * Muse's consumer-web sign-in, using the shared provider web-session policy.
+ *
+ * The profile is private to this account. Its cookie is copied into the encrypted credential store;
+ * the browser profile is cleared when this step leaves composition.
  */
 // The only call site is guarded by WebViewFeature.MULTI_PROFILE in ApiKeyStep. Lint cannot
 // follow that feature check across the composable boundary, so suppress its interprocedural false
-// positive here; clearStaleMuseWebProfiles performs its own local runtime check.
+// positive here; clearStaleProviderWebProfiles performs its own local runtime check.
 @SuppressLint("RequiresFeature")
 @Composable
 internal fun MuseWebSessionStep(
@@ -65,10 +67,8 @@ internal fun MuseWebSessionStep(
     actions: AccountsActions,
     accountId: String?,
 ) {
-    val profileName = remember(accountId) {
-        val safeAccountId = accountId?.filter { it.isLetterOrDigit() || it == '-' }
-        "headroom-muse-${safeAccountId ?: UUID.randomUUID()}"
-    }
+    val policy = MUSE_WEB_SESSION_POLICY
+    val profileName = remember(accountId) { policy.profileName(accountId) }
     val profileStore = remember { ProfileStore.getInstance() }
     val profile = remember(profileName) { profileStore.getOrCreateProfile(profileName) }
     val webViewRef = remember { mutableStateOf<WebView?>(null) }
@@ -97,14 +97,13 @@ internal fun MuseWebSessionStep(
             factory = { context ->
                 WebView(context).also { view ->
                     WebViewCompat.setProfile(view, profileName)
-                    // Muse's sign-in page is a JavaScript application. This WebView is
-                    // restricted to HTTPS Muse origins, with file/content access disabled and
-                    // no JavaScript bridge exposed to page content.
+                    // JavaScript is enabled only because Muse's first-party sign-in is a
+                    // JavaScript application. No JavaScript bridge is exposed to page content.
                     @SuppressLint("SetJavaScriptEnabled")
                     fun configureSettings() {
                         view.settings.apply {
-                            javaScriptEnabled = true
-                            domStorageEnabled = true
+                            javaScriptEnabled = policy.javaScriptEnabled
+                            domStorageEnabled = policy.domStorageEnabled
                             allowFileAccess = false
                             allowContentAccess = false
                             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -116,7 +115,7 @@ internal fun MuseWebSessionStep(
                             override fun shouldOverrideUrlLoading(
                                 view: WebView,
                                 request: WebResourceRequest,
-                            ): Boolean = !request.url.isAllowedMuseUrl()
+                            ): Boolean = !policy.allows(request.url)
 
                             @SuppressLint("WebViewClientOnReceivedSslError")
                             override fun onReceivedSslError(
@@ -130,7 +129,7 @@ internal fun MuseWebSessionStep(
                     profile.webStorage.deleteAllData()
                     profile.cookieManager.removeAllCookies {
                         profile.cookieManager.flush()
-                        view.post { view.loadUrl(MUSE_ORIGIN) }
+                        view.post { view.loadUrl(policy.startUrl) }
                     }
                     webViewRef.value = view
                     webView = view
@@ -148,7 +147,7 @@ internal fun MuseWebSessionStep(
             onClick = {
                 val cookie =
                     webView?.let {
-                        WebViewCompat.getProfile(it).cookieManager.getCookie(MUSE_ORIGIN)
+                        WebViewCompat.getProfile(it).cookieManager.getCookie(policy.startUrl)
                     }.orEmpty()
                 actions.onSubmitApiKey(cookie)
             },
@@ -157,11 +156,4 @@ internal fun MuseWebSessionStep(
             Text(stringResource(R.string.muse_web_browser_use_session))
         }
     }
-}
-
-private fun Uri.isAllowedMuseUrl(): Boolean {
-    val host = host ?: return false
-    return scheme == "https" &&
-        (port == -1 || port == 443) &&
-        (host == "muse.ai" || host.endsWith(".muse.ai"))
 }
