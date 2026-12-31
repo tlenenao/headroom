@@ -53,6 +53,66 @@ class QuotaFetchersTest {
     }
 
     @Test
+    fun `default connectors expose stable metadata and real auth methods`() {
+        val registry = QuotaFetchers.create(FakeQuotaHttpClient { QuotaHttpResponse(500) }).connectors
+
+        assertEquals(Provider.entries.map { it.id }.toSet(), registry.all().map { it.metadata.id }.toSet())
+        assertEquals(
+            setOf(ProviderAuthenticationMethod.WebSession),
+            registry[Provider.MuseWeb].metadata.authenticationMethods,
+        )
+        assertEquals(
+            setOf(ProviderAuthenticationMethod.DeviceCode),
+            registry[Provider.Muse].metadata.authenticationMethods,
+        )
+        assertEquals("Muse Code", registry.getById("muse")?.metadata?.displayName)
+        assertEquals("Muse", registry.getById("muse-web")?.metadata?.displayName)
+    }
+
+    @Test
+    fun `connectors can be registered and removed independently`() {
+        val client = FakeQuotaHttpClient { QuotaHttpResponse(500) }
+        val claude = ClaudeQuotaFetcher(client)
+        val registry = ProviderConnectorRegistry()
+        val connector =
+            object : ProviderConnector {
+                override val provider = Provider.Claude
+                override val quotaFetcher: QuotaFetcher = claude
+                override val metadata =
+                    ProviderConnectorMetadata(
+                        id = "claude",
+                        displayName = "Claude",
+                        authenticationMethods = setOf(ProviderAuthenticationMethod.BrowserOAuth),
+                    )
+            }
+
+        registry.register(connector)
+        assertSame(connector, registry[Provider.Claude])
+        assertSame(connector, registry.getById("claude"))
+        assertSame(connector, registry.unregister("claude"))
+        assertEquals(null, registry.getOrNull(Provider.Claude))
+    }
+
+    @Test
+    fun `registry rejects mismatched ids providers and duplicate registrations`() {
+        val client = FakeQuotaHttpClient { QuotaHttpResponse(500) }
+        val fetcher = ClaudeQuotaFetcher(client)
+        fun connector(id: String = "claude") = object : ProviderConnector {
+            override val provider = Provider.Claude
+            override val quotaFetcher: QuotaFetcher = fetcher
+            override val metadata =
+                ProviderConnectorMetadata(
+                    id = id,
+                    displayName = "Claude",
+                    authenticationMethods = setOf(ProviderAuthenticationMethod.BrowserOAuth),
+                )
+        }
+        assertFailsWith<IllegalArgumentException> { ProviderConnectorRegistry(listOf(connector("wrong"))) }
+        val registry = ProviderConnectorRegistry(listOf(connector()))
+        assertFailsWith<IllegalArgumentException> { registry.register(connector()) }
+    }
+
+    @Test
     fun `fails clearly for a provider without a fetcher`() {
         val fetchers = QuotaFetchers(emptyList<QuotaFetcher>())
 
