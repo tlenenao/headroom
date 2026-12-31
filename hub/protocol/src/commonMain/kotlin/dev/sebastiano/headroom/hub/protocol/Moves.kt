@@ -68,6 +68,8 @@ public data class MovedSignIn(
     public companion object {
         public const val OAUTH: String = "oauth"
         public const val API_KEY: String = "apiKey"
+        /** Encrypted browser session cookie, scoped to one provider account. */
+        public const val WEB_SESSION: String = "webSession"
     }
 }
 
