@@ -14,7 +14,14 @@ class ProviderAuthConnectorTest {
     fun `registry exposes only implemented sign in methods`() {
         val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), InMemoryTokenStore())
 
-        assertEquals(setOf(ProviderAuthMethod.WebSession), connector.metadata.methods)
+        assertEquals(
+            setOf(
+                ProviderAuthMethod.WebSession,
+                ProviderAuthMethod.ManualCookie,
+                ProviderAuthMethod.WebViewSession,
+            ),
+            connector.metadata.methods,
+        )
         assertIs<AuthMethod.ApiKey>(connector.beginSignIn())
         assertEquals("muse-web", connector.metadata.provider.id)
     }
