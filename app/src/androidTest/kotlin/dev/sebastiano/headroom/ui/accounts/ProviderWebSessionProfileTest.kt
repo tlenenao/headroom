@@ -1,5 +1,6 @@
 package dev.sebastiano.headroom.ui.accounts
 
+import android.app.Instrumentation
 import android.webkit.CookieManager
 import android.webkit.WebView
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -74,12 +75,12 @@ class ProviderWebSessionProfileTest {
     }
 
     private fun setCookie(
-        instrumentation: androidx.test.platform.app.InstrumentationRegistry,
+        instrumentation: Instrumentation,
         manager: CookieManager,
         value: String,
     ) {
         val completed = CountDownLatch(1)
-        instrumentation.getInstrumentation().runOnMainSync {
+        instrumentation.runOnMainSync {
             manager.setCookie(TEST_URL, "session=$value; Path=/; Secure") { completed.countDown() }
             manager.flush()
         }
