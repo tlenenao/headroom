@@ -25,6 +25,8 @@
 
 - Correction CI : `AuthMethods.forProvider` ne couvrait pas `Provider.MuseWeb`, ce qui faisait échouer `:core:auth:compileKotlinJvm` avant les tests. La méthode de connexion Muse Web est maintenant explicitement enregistrée comme credential de session Web (la connexion réelle reste gérée par la WebView Android). Commit `031fc49`. La CI relancée par ce push doit confirmer la correction.
 
+- Correction CI suivante : le workflow passait les tests des connecteurs mais échouait dans `:hub:accounts:compileKotlinJvm`, car `CredentialKind.WebSession` n'était pas pris en charge par l'export/import des comptes Hub. Ajout du type de transport `MovedSignIn.WEB_SESSION`, de ses conversions dans `MoveExport` et `MoveContent`, et de tests d'export ainsi que de transfert Hub chiffré. Commits `a89965f`, `8cf3254`, `48bf6b4`, `93a21f0`, `3ef1276`. Validation CI déclenchée par le dernier push.
+
 ### Prochaine tâche : durcir et valider Muse Web
 
 - Tests Android instrumentés du cloisonnement des profils, du nettoyage à l’annulation et à la reconnexion, de la capture des cookies et du comportement quand MULTI_PROFILE n’est pas supporté.
