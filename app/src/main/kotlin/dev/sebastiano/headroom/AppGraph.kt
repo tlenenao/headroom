@@ -272,7 +272,11 @@ class AppGraph(
                 )
             }
             val steps = data?.let {
-                AuthSignInSteps(it.authMethods, bringAppToFront = bringAppToFront)
+                AuthSignInSteps(
+                    it.authMethods,
+                    bringAppToFront = bringAppToFront,
+                    connectorRegistry = it.providerAuthConnectors,
+                )
             }
             val signInController =
                 if (data == null || steps == null) {
