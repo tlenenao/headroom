@@ -90,7 +90,8 @@ public class ProviderAuthConnector(
     /** Deletes only the selected account's local credential. This is not remote token revocation. */
     public suspend fun removeAccount(accountId: String) {
         require(accountId.isNotBlank()) { "An account id is required" }
-        restore(accountId)
+        // A corrupt/unreadable ciphertext must not prevent local sign-out and deletion.
+        store.load(accountId)?.also(::requireOwnedCredential)
         store.delete(accountId)
     }
 
