@@ -36,7 +36,7 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest
 
       - name: Run Android WebView profile instrumented tests
-        run: ./gradlew :app:pixel9api37DebugAndroidTest
+        run: ./gradlew :app:pixel9api37DebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
 
       - name: Run Android lint
         run: ./gradlew :app:lintDebug
