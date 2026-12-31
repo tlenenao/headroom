@@ -57,8 +57,8 @@ public class SignInManager(
     private val fetchers: QuotaFetchers? = null,
     private val onSignedIn: suspend () -> Unit = {},
     private val onAllSignedOut: suspend () -> Unit = {},
-    private val newAccountId: () -> String = { Uuid.random().toString() },
     private val authConnectors: ProviderAuthConnectorRegistry? = null,
+    private val newAccountId: () -> String = { Uuid.random().toString() },
 ) {
     /** Keeps a second sign-in (ZCode, Cursor) from saving while a sign-out runs. */
     private val secondaryLock = Mutex()
