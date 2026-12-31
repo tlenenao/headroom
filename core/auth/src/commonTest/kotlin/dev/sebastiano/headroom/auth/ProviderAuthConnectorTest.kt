@@ -3,6 +3,7 @@ package dev.sebastiano.headroom.auth
 import dev.sebastiano.headroom.model.Provider
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -73,6 +74,35 @@ class ProviderAuthConnectorTest {
         )
         assertEquals(setOf(ProviderAuthMethod.WebSession), registry.get(Provider.MuseWeb).metadata.methods)
         assertEquals(setOf(ProviderAuthMethod.DeviceCode), registry.get(Provider.Muse).metadata.methods)
+    }
+
+    @Test
+    fun `a connector cannot overwrite or delete another providers account`() = runTest {
+        val store = InMemoryTokenStore()
+        val otherProviderTokens = TokenSet(
+            provider = Provider.Muse,
+            kind = CredentialKind.OAuth,
+            accessToken = "muse-code-token",
+            refreshToken = "refresh",
+            expiresAt = null,
+        )
+        checkNotNull(store.save(otherProviderTokens.toCredential("shared-id"), expectedRevision = null))
+        val museWeb = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), store)
+
+        assertFailsWith<IllegalArgumentException> {
+            museWeb.persist(
+                "shared-id",
+                TokenSet(
+                    provider = Provider.MuseWeb,
+                    kind = CredentialKind.WebSession,
+                    accessToken = "cookie",
+                    refreshToken = null,
+                    expiresAt = null,
+                ),
+            )
+        }
+        assertFailsWith<IllegalArgumentException> { museWeb.removeAccount("shared-id") }
+        assertEquals(Provider.Muse, store.load("shared-id")?.provider)
     }
 
     @Test
