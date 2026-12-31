@@ -10,7 +10,7 @@ public enum class Provider(public val id: String, public val displayName: String
     ZAi("zai", "Z.AI"),
     OpenCodeGo("opencode-go", "OpenCode Go"),
     JetBrains("jetbrains", "JetBrains AI"),
-    Muse("muse", "Muse");
+    // This connector is the separate developer product Muse Code, not the consumer Muse app.\n    // Keep the persisted id stable so existing accounts are not orphaned.\n    Muse("muse", "Muse Code");
 
     /**
      * True when each window is its own allowance, like JetBrains licences and workspace seats,
