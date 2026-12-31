@@ -8,6 +8,8 @@ public enum class ProviderAuthenticationMethod {
     DeviceCode,
     ApiKey,
     WebSession,
+    ManualCookie,
+    WebViewSession,
 }
 
 /** Stable, non-secret information exposed to provider pickers and connector tooling. */
@@ -99,5 +101,10 @@ private fun Provider.authenticationMethods(): Set<ProviderAuthenticationMethod> 
             setOf(ProviderAuthenticationMethod.DeviceCode)
         Provider.ZAi, Provider.OpenCodeGo ->
             setOf(ProviderAuthenticationMethod.ApiKey)
-        Provider.MuseWeb -> setOf(ProviderAuthenticationMethod.WebSession)
+        Provider.MuseWeb ->
+            setOf(
+                ProviderAuthenticationMethod.WebSession,
+                ProviderAuthenticationMethod.ManualCookie,
+                ProviderAuthenticationMethod.WebViewSession,
+            )
     }
