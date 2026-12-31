@@ -80,6 +80,23 @@ class MoveExportTest {
     }
 
     @Test
+    fun `a Muse Web session is exported as a web session`() = runTest {
+        signIns.save(
+            TokenSet(Provider.MuseWeb, CredentialKind.WebSession, "session-cookie", null, null)
+                .toCredential("muse-web-account"),
+            expectedRevision = null,
+        )
+
+        val moved = export.of(
+            listOf(Account("muse-web-account", Provider.MuseWeb, "muse@example.com", null)),
+            emptyList(),
+        ).accounts.single()
+
+        assertEquals(MovedSignIn.WEB_SESSION, moved.signIn.kind)
+        assertEquals("session-cookie", moved.signIn.accessToken)
+    }
+
+    @Test
     fun `every reset that was used or handled counts on the hub`() = runTest {
         addSignIn("a")
         val soon = now + 1.hours
