@@ -158,3 +158,12 @@
   la seconde valide aussi la compilation/exécution de `commonTest` sur la cible Android.
 - Les étapes Android app unit tests, instrumented WebView, Lint et APK restent obligatoires.
 - Validation d'exécution : en attente du run GitHub Actions déclenché par ce commit.
+
+
+### CI follow-up — échec d'assertion du registre d'authentification
+
+- Le run `53051068649` a exécuté 209 tests de `:core:auth:jvmTest` et révélé une assertion incohérente dans `ProviderAuthConnectorTest`.
+- Le test du registre attendait uniquement `WebSession` pour Muse Web, alors que le connecteur opérationnel déclare `WebSession`, `ManualCookie` et `WebViewSession` (mêmes capacités que le test unitaire du connecteur).
+- L'assertion du registre a été alignée sur ces trois méthodes réellement exposées ; aucune suite ni capacité n'a été désactivée.
+- Les rapports de tests `core/auth` et `core/quota` sont désormais inclus dans les artefacts CI, en plus de `core/storage`.
+- Le run suivant doit confirmer la correction ; aucune validation verte n'est revendiquée avant son résultat.
