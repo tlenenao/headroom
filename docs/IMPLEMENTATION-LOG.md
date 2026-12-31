@@ -18,7 +18,7 @@
 - Ajout de `Provider.MuseWeb` avec l’identifiant persistant distinct `muse-web` ; `Provider.Muse` reste Muse Code et possède son propre logo.
 - Ajout de `MuseWebQuotaFetcher` au registre commun : quota hebdomadaire et solde de rechargement sont reportés séparément.
 - Ajout du type de credential `WebSession`. Le cookie est conservé dans le champ chiffré `accessToken` et n’a aucun refresher.
-- Ajout d’une WebView Android avec profil AndroidX WebKit multiprofil, profil dérivé du compte, navigation HTTPS limitée à `muse.ai` et ses sous-domaines, extraction du cookie depuis le profil isolé et nettoyage des cookies / WebStorage à la sortie.
+- Ajout d’une WebView Android avec profil AndroidX WebKit multiprofil, profil dérivé du compte, navigation HTTPS limitée à `muse.ai` et ses sous-domaines, extraction du cookie depuis le profil isolé et nettoyage des cookies / WebStorage à la sortie et au démarrage après un arrêt inattendu.
 - Fallback de saisie manuelle si le multiprofil n’est pas pris en charge ; le parcours Hub précise que le cookie est transmis au Hub et nécessite HTTPS.
 - Mise à jour des logos, couleurs, widgets, données de démonstration, faux contrôleur, écrans de connexion et page de comptes du Hub.
 - Tests ciblés ajoutés pour le registre des fournisseurs et la classification des credentials. La CI Android est en cours de vérification.

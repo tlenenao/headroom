@@ -32,6 +32,26 @@ import java.util.UUID
 
 private const val MUSE_ORIGIN = "https://muse.ai"
 
+/** Clears cookies left by an interrupted sign-in before the next app session begins. */
+internal fun clearStaleMuseWebProfiles() {
+    val supported =
+        runCatching {
+            androidx.webkit.WebViewFeature.isFeatureSupported(
+                androidx.webkit.WebViewFeature.MULTI_PROFILE,
+            )
+        }.getOrDefault(false)
+    if (!supported) return
+    val store = ProfileStore.getInstance()
+    store.allProfileNames
+        .filter { it.startsWith("headroom-muse-") }
+        .forEach { name ->
+            store.getProfile(name)?.let { profile ->
+                profile.cookieManager.removeAllCookies { profile.cookieManager.flush() }
+                profile.webStorage.deleteAllData()
+            }
+        }
+}
+
 /**
  * A private, account-scoped WebView profile. Only Muse and its subdomains can load.
  * The cookie is copied into the encrypted credential store; the browser profile is cleared when
@@ -54,8 +74,13 @@ internal fun MuseWebSessionStep(
 
     DisposableEffect(profile) {
         onDispose {
-            webViewRef.value?.stopLoading()
-            webViewRef.value?.destroy()
+            webViewRef.value?.apply {
+                stopLoading()
+                clearCache(true)
+                clearHistory()
+                clearFormData()
+                destroy()
+            }
             profile.cookieManager.removeAllCookies { profile.cookieManager.flush() }
             profile.webStorage.deleteAllData()
         }

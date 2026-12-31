@@ -20,6 +20,7 @@ import dev.sebastiano.headroom.model.MotionPreference
 import dev.sebastiano.headroom.model.QuotaDisplay
 import dev.sebastiano.headroom.model.ThemePalette
 import dev.sebastiano.headroom.tile.HeadroomTileService
+import dev.sebastiano.headroom.ui.accounts.clearStaleMuseWebProfiles
 import dev.sebastiano.headroom.tile.TileSettings
 import dev.sebastiano.headroom.widget.HeadroomWidgetHost
 import dev.sebastiano.headroom.widget.WidgetConfigStore
@@ -121,6 +122,7 @@ open class HeadroomApplication :
     @OptIn(FlowPreview::class)
     override fun onCreate() {
         super.onCreate()
+        if (usesDataLayer) runCatching { clearStaleMuseWebProfiles() }
         if (!usesDataLayer) return
         registerActivityLifecycleCallbacks(foreground)
         dataGraph.start()
