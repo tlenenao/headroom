@@ -23,6 +23,8 @@
 - Mise à jour des logos, couleurs, widgets, données de démonstration, faux contrôleur, écrans de connexion et page de comptes du Hub.
 - Tests ciblés ajoutés pour le registre des fournisseurs et la classification des credentials. La CI Android est en cours de vérification.
 
+- Correction CI : `AuthMethods.forProvider` ne couvrait pas `Provider.MuseWeb`, ce qui faisait échouer `:core:auth:compileKotlinJvm` avant les tests. La méthode de connexion Muse Web est maintenant explicitement enregistrée comme credential de session Web (la connexion réelle reste gérée par la WebView Android). Commit `031fc49`. La CI relancée par ce push doit confirmer la correction.
+
 ### Prochaine tâche : durcir et valider Muse Web
 
 - Tests Android instrumentés du cloisonnement des profils, du nettoyage à l’annulation et à la reconnexion, de la capture des cookies et du comportement quand MULTI_PROFILE n’est pas supporté.
