@@ -58,7 +58,11 @@ class QuotaFetchersTest {
 
         assertEquals(Provider.entries.map { it.id }.toSet(), registry.all().map { it.metadata.id }.toSet())
         assertEquals(
-            setOf(ProviderAuthenticationMethod.WebSession),
+            setOf(
+                ProviderAuthenticationMethod.WebSession,
+                ProviderAuthenticationMethod.ManualCookie,
+                ProviderAuthenticationMethod.WebViewSession,
+            ),
             registry[Provider.MuseWeb].metadata.authenticationMethods,
         )
         assertEquals(
