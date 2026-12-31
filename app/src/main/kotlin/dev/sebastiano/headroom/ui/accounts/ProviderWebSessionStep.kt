@@ -57,7 +57,7 @@ internal fun ProviderWebSessionStep(
     val supportsMultiProfile =
         remember { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }
     if (!supportsMultiProfile) {
-        var manualCookie by remember { mutableStateOf("") }
+        var manualCookie by remember(accountId) { mutableStateOf("") }
         Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(text = manualBody, style = MaterialTheme.typography.bodyLarge)
             OutlinedTextField(
