@@ -1,6 +1,7 @@
 package dev.sebastiano.headroom.data.account
 
 import dev.sebastiano.headroom.auth.AuthException
+import dev.sebastiano.headroom.auth.AuthMethods
 import dev.sebastiano.headroom.auth.CredentialKind
 import dev.sebastiano.headroom.auth.CursorCredential
 import dev.sebastiano.headroom.auth.InMemoryTokenStore
@@ -102,6 +103,26 @@ class SignInManagerTest {
         assertEquals("access", store.load("new-id")?.accessToken)
         assertEquals(listOf(account), accounts.state.value.map { it.account })
         assertEquals(listOf<String?>("new-id"), accounts.refreshed)
+    }
+
+    @Test
+    fun `sign in manager persists credentials through the provider connector registry`() = runTest {
+        val store = InMemoryTokenStore()
+        val accounts = MemoryAccounts()
+        val registry = AuthMethods(http = { error("no network in this test") }).connectorRegistry(store)
+        val manager =
+            SignInManager(
+                store = store,
+                accounts = accounts,
+                newAccountId = { "registry-account" },
+                authConnectors = registry,
+            )
+
+        val account = manager.complete(tokens)
+
+        assertEquals("registry-account", account.id)
+        assertEquals("access", registry.get(Provider.Claude).restore("registry-account")?.accessToken)
+        assertEquals(Provider.Claude, store.load("registry-account")?.provider)
     }
 
     @Test
