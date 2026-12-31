@@ -66,6 +66,10 @@ jobs:
           path: |
             app/build/reports/
             app/build/test-results/
+            core/auth/build/reports/
+            core/auth/build/test-results/
+            core/quota/build/reports/
+            core/quota/build/test-results/
             core/storage/build/reports/
             core/storage/build/test-results/
           if-no-files-found: ignore
