@@ -71,3 +71,26 @@
   fetchers. Les opérations de cycle de vie d'authentification (initialisation, validation,
   déconnexion, restauration et révocation) restent encore dans `AuthMethods` / `CredentialProvider`
   et seront migrées sans remplacer leur stockage chiffré existant.
+
+### P1 — premier moteur d'authentification par connecteur
+
+- Ajout de `ProviderAuthConnector` et `ProviderAuthConnectorRegistry` dans `core:auth`.
+- `AuthMethods.connectorRegistry(store)` construit les dix connecteurs à partir des flux réellement
+  implémentés ; les méthodes annoncées sont dérivées du type de flux concret, y compris
+  `muse` (Device Code) et `muse-web` (WebSession) qui restent distincts.
+- Chaque connecteur expose le démarrage du flux existant, la persistance dans le `TokenStore`
+  fourni, la restauration, la validation/actualisation via le `CredentialProvider` existant,
+  et la suppression locale d'un seul compte.
+- Aucun stockage parallèle n'est créé : le contrat délègue au `TokenStore` existant (dont
+  l'implémentation Android est chiffrée) et conserve son contrôle de concurrence par révision.
+- La suppression locale n'est pas présentée comme une révocation distante : aucun fournisseur
+  ne dispose ici d'une opération de révocation vérifiée.
+- Tests ajoutés pour la découverte des dix fournisseurs, les méthodes réellement disponibles,
+  deux comptes Muse Web simultanés, la suppression isolée et les identifiants en doublon.
+- Validation JVM/Android, Lint, instrumentation WebView et APK : en attente du prochain workflow
+  sur le commit final de cette tranche ; aucun résultat n'est présumé.
+- Limitation restante : les écrans et contrôleurs de connexion historiques appellent encore
+  directement `AuthMethods`. Le registre est maintenant un point d'entrée opérationnel testable,
+  mais le basculement des contrôleurs UI vers ce point d'entrée reste à effectuer. Les opérations
+  de révocation distante, validation réseau des API keys et isolation WebView instrumentée restent
+  à valider séparément.
