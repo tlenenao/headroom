@@ -95,3 +95,32 @@
   mais le basculement des contrôleurs UI vers ce point d'entrée reste à effectuer. Les opérations
   de révocation distante, validation réseau des API keys et isolation WebView instrumentée restent
   à valider séparément.
+
+### P1 — raccordement du moteur aux flux réels de l'application
+
+- `DataGraph` construit un unique `CredentialProvider` pour le `TokenStore` chiffré, puis le
+  partage entre le registre d'authentification et `AccountQuotaFetcher`. Les appels quota et
+  les opérations du moteur réutilisent donc le même coalesceur/Mutex par compte.
+- `AppGraph` injecte le registre dans `AuthSignInSteps`. La détermination du type de flux, le
+  démarrage OAuth navigateur, Device Code et la conversion API Key / cookie Muse Web résolvent
+  désormais leur méthode par le connecteur enregistré ; les flux ZCode/Cursor spécialisés et le
+  mode distant conservent leurs chemins existants.
+- `SignInManager` utilise le connecteur du fournisseur pour persister les nouvelles connexions,
+  réauthentifier un compte existant et sauvegarder les connexions secondaires ZCode/Cursor.
+  Les vérifications d'identité fournisseur, les tentatives CAS et la validation préalable des
+  clés API restent en place.
+- La déconnexion supprime via le connecteur la credential principale et les credentials liés,
+  sans supprimer les autres comptes du même fournisseur. Les suppressions locales tolèrent une
+  credential illisible afin qu'un ciphertext corrompu ne bloque pas la déconnexion.
+- Les connecteurs acceptent maintenant une révision attendue explicite : le registre ne contourne
+  pas les vérifications CAS et retourne un conflit pour laisser le gestionnaire retenter.
+- Correction d'architecture : le registre partage exactement le même `CredentialProvider` que
+  la lecture des quotas ; il ne crée pas un second jeu de verrous de rafraîchissement.
+- Tests ajoutés dans `SignInManagerTest` pour l'utilisation effective du registre, la suppression
+  isolée parmi deux comptes Claude et dans `AuthSignInStepsTest` pour la résolution du flux
+  Device Code via le registre.
+- Résultats de compilation et tests de cette tranche : en attente du workflow déclenché par le push ;
+  aucun test n'est déclaré réussi avant retour CI.
+- Limitation restante : les opérations de quota sont encore exposées par `core:quota` et leur
+  exécution n'est pas encore entièrement regroupée dans le contrat commun `ProviderConnector`.
+  La migration du moteur WebView et l'exécution instrumentée restent à poursuivre.
