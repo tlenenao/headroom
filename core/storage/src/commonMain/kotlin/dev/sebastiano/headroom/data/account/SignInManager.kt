@@ -264,9 +264,18 @@ public class SignInManager(
 
     public suspend fun signOut(accountId: String) {
         secondaryLock.withLock {
-            store.delete(accountId)
-            store.delete(ZCodeCredential.idFor(accountId))
-            store.delete(CursorCredential.idFor(accountId))
+            val provider =
+                accounts.current().firstOrNull { it.account.id == accountId }?.account?.provider
+            if (provider != null && authConnectors != null) {
+                val connector = authConnectors.get(provider)
+                connector.removeAccount(accountId)
+                connector.removeAccount(ZCodeCredential.idFor(accountId))
+                connector.removeAccount(CursorCredential.idFor(accountId))
+            } else {
+                store.delete(accountId)
+                store.delete(ZCodeCredential.idFor(accountId))
+                store.delete(CursorCredential.idFor(accountId))
+            }
             accounts.removeAccount(accountId)
             if (accounts.current().isEmpty()) {
                 onAllSignedOut()
