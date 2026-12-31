@@ -8,6 +8,8 @@ public enum class ProviderAuthMethod {
     DeviceCode,
     ApiKey,
     WebSession,
+    ManualCookie,
+    WebViewSession,
 }
 
 /** Stable capabilities derived from the sign-in flow that is actually implemented. */
@@ -128,11 +130,13 @@ private fun AuthMethod.toProviderAuthMethods(provider: Provider): Set<ProviderAu
         is AuthMethod.Browser -> setOf(ProviderAuthMethod.BrowserOAuth)
         is AuthMethod.DeviceCode -> setOf(ProviderAuthMethod.DeviceCode)
         is AuthMethod.ApiKey ->
-            setOf(
-                if (provider == Provider.MuseWeb) {
-                    ProviderAuthMethod.WebSession
-                } else {
-                    ProviderAuthMethod.ApiKey
-                },
-            )
+            if (provider == Provider.MuseWeb) {
+                setOf(
+                    ProviderAuthMethod.WebSession,
+                    ProviderAuthMethod.ManualCookie,
+                    ProviderAuthMethod.WebViewSession,
+                )
+            } else {
+                setOf(ProviderAuthMethod.ApiKey)
+            }
     }
