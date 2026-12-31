@@ -240,12 +240,12 @@ public class AuthSignInSteps(
     private val methods: AuthMethods,
     /** Where the success page's "Return to Headroom" link points. */
     private val returnUrl: String = RETURN_URL,
+    private val connectorRegistry: ProviderAuthConnectorRegistry? = null,
     /**
      * Brings the app back in front of the browser when a redirect cannot, and when a device-code
      * sign-in is authorized.
      */
     private val bringAppToFront: () -> Unit = {},
-    private val connectorRegistry: ProviderAuthConnectorRegistry? = null,
 ) : SignInSteps {
     private fun method(provider: Provider): AuthMethod =
         connectorRegistry?.get(provider)?.beginSignIn() ?: methods.forProvider(provider)
