@@ -1,5 +1,6 @@
 package dev.sebastiano.headroom.ui.accounts
 
+import android.annotation.SuppressLint
 import android.app.Instrumentation
 import android.webkit.CookieManager
 import android.webkit.WebView
@@ -18,6 +19,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ProviderWebSessionProfileTest {
+    @SuppressLint("RequiresFeature")
     @Test
     fun accountProfilesIsolateCookiesAndCleanupOnlyTheirOwnPrefix() {
         assertTrue(
