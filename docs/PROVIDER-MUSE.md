@@ -42,3 +42,26 @@ Do not guess endpoints or reuse the Muse Code OAuth token. Consumer Muse must be
 5. Separate provider identity and account/session namespace from Muse Code.
 
 Until those conditions are met, consumer Muse support must be shown as unavailable/not implemented, never as Muse Code quota data.
+
+
+## Newer consumer Muse web research (2026-12)
+
+A separate open-source implementation, Token Monitor PR #1305 (merged 2026-11-01), reports a working **muse.ai web** subscription reader using the signed-in site's settings action. It distinguishes Muse Web from Muse Code CLI and stores a manually supplied web Cookie separately. Its reported web response contains:
+- `tier.name` / `tier.isPaid`
+- `usage.percentUsed` and `usage.resetsAt` (epoch seconds)
+- `topupBalance` and `topupTotal` (micro-dollar-like allowance units; not a weekly quota)
+- A website display label for remaining tokens, which must not be reinterpreted as a measured token count or used to infer the weekly denominator.
+
+References:
+- https://github.com/Javis603/token-monitor/pull/1305
+- https://github.com/Javis603/token-monitor/blob/main/src/shared/providers/muse/webLimits.js
+- https://github.com/Javis603/token-monitor/blob/main/tests/fixtures/museWeb.js
+
+This is promising evidence for the **consumer web service**, but it is not yet a verified Android-native integration. The PR explicitly says live signed-in acceptance remains unverified, and its captured fixture was a Free account. It uses manually supplied muse.ai web Cookies, not Muse Code credentials. A native Android implementation should first try a dedicated WebView sign-in to muse.ai, keep its cookie jar isolated per account, encrypt the resulting session at rest, and call the consumer web subscription action read-only. Do not copy the Cookie into logs or settings exports. Confirm the same account and subscription data in the Android app before declaring this connector VERIFIED.
+
+## Muse Code endpoint reliability warning
+
+The current Headroom Muse Code quota fetcher uses the older `POST /muse-code/key` response's `subs_usage` object. An open issue in Meta's Muse Code SDK reports that `subs_usage` disappeared from that endpoint on 2026-09-11 and that the CLI's usage event stream was not then pollable:
+- https://github.com/meta-models/muse-code-sdk/issues/9
+
+Consequently the existing fixture-based tests prove parsing of the old payload, not that the live Muse Code endpoint still supplies quota windows. Until revalidated against the current CLI or a documented replacement, Muse Code quota should also be treated as potentially UNAVAILABLE rather than assumed operational.
