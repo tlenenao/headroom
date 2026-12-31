@@ -1,0 +1,100 @@
+package dev.sebastiano.headroom.auth
+
+import dev.sebastiano.headroom.model.Provider
+import kotlin.time.Clock
+
+/** Authentication mechanism exposed by the operational provider-authentication registry. */
+public enum class ProviderAuthMethod {
+    BrowserOAuth,
+    DeviceCode,
+    ApiKey,
+    WebSession,
+}
+
+/** Stable capabilities derived from the sign-in flow that is actually implemented. */
+public data class ProviderAuthMetadata(
+    val provider: Provider,
+    val methods: Set<ProviderAuthMethod>,
+) {
+    init {
+        require(methods.isNotEmpty()) { "A provider must expose at least one implemented sign-in method" }
+    }
+}
+
+/**
+ * Operational authentication connector for one provider.
+ *
+ * It delegates sign-in construction to [AuthMethods], persistence to the existing [TokenStore],
+ * and expiry/refresh handling to [CredentialProvider]. It deliberately does not claim remote
+ * revocation: [removeAccount] removes only this account's locally stored credential.
+ */
+public class ProviderAuthConnector(
+    public val provider: Provider,
+    private val authMethods: AuthMethods,
+    private val store: TokenStore,
+    private val credentials: CredentialProvider = authMethods.credentialProvider(store),
+) {
+    public val metadata: ProviderAuthMetadata =
+        ProviderAuthMetadata(provider, authMethods.forProvider(provider).toProviderAuthMethods(provider))
+
+    /** Returns the real sign-in flow already implemented for this provider. */
+    public fun beginSignIn(remote: Boolean = false): AuthMethod =
+        if (remote) authMethods.remote(provider) else authMethods.forProvider(provider)
+
+    /**
+     * Persists a completed sign-in using the encrypted store supplied by the application.
+     * The account id is the isolation boundary and is never inferred from provider identity.
+     * Returns null if another writer changed this account between load and save.
+     */
+    public suspend fun persist(accountId: String, tokens: TokenSet): StoredCredential? {
+        require(accountId.isNotBlank()) { "An account id is required" }
+        require(tokens.provider == provider) { "Sign-in result belongs to a different provider" }
+        val previous = store.load(accountId)
+        return store.save(tokens.toCredential(accountId), expectedRevision = previous?.revision)
+    }
+
+    /** Restores one account without refreshing it or touching any other account. */
+    public suspend fun restore(accountId: String): StoredCredential? = store.loadForSure(accountId)
+
+    /** Returns a currently valid credential, refreshing it through the existing per-account engine. */
+    public suspend fun validate(accountId: String): StoredCredential = credentials.validCredential(accountId)
+    
+    /** Explicit refresh entry point; unexpired credentials are returned without network work. */
+    public suspend fun refresh(accountId: String): StoredCredential = credentials.validCredential(accountId)
+
+    /** Deletes only the selected account's local credential. This is not remote token revocation. */
+    public suspend fun removeAccount(accountId: String) {
+        require(accountId.isNotBlank()) { "An account id is required" }
+        store.delete(accountId)
+    }
+}
+
+/** Registry resolving operational authentication connectors by stable provider id. */
+public class ProviderAuthConnectorRegistry(connectors: List<ProviderAuthConnector> = emptyList()) {
+    private val byId = linkedMapOf<String, ProviderAuthConnector>()
+
+    init {
+        connectors.forEach(::register)
+    }
+
+    public fun register(connector: ProviderAuthConnector) {
+        val id = connector.provider.id
+        require(id !in byId) { "An authentication connector is already registered for $id" }
+        byId[id] = connector
+    }
+
+    public fun get(provider: Provider): ProviderAuthConnector =
+        byId[provider.id] ?: throw NoSuchElementException("No authentication connector for ${provider.id}")
+
+    public fun getById(id: String): ProviderAuthConnector? = byId[id]
+
+    public fun all(): List<ProviderAuthConnector> = byId.values.toList()
+}
+
+private fun AuthMethod.toProviderAuthMethods(provider: Provider): Set<ProviderAuthMethod> =
+    when (this) {
+        is AuthMethod.Browser -> setOf(ProviderAuthMethod.BrowserOAuth)
+        is AuthMethod.DeviceCode -> setOf(ProviderAuthMethod.DeviceCode)
+        is AuthMethod.ApiKey ->
+            setOf(if (provider == Provider.MuseWeb) ProviderAuthMethod.WebSession else ProviderAuthMethod.ApiKey)
+    }
