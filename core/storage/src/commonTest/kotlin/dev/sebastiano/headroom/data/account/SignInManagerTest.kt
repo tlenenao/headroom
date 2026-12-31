@@ -126,6 +126,32 @@ class SignInManagerTest {
     }
 
     @Test
+    fun `registry backed sign out removes only the selected provider account`() = runTest {
+        val store = InMemoryTokenStore()
+        val accounts = MemoryAccounts()
+        val registry = AuthMethods(http = { error("no network in this test") }).connectorRegistry(store)
+        val ids = ArrayDeque(listOf("claude-one", "claude-two"))
+        val manager =
+            SignInManager(
+                store = store,
+                accounts = accounts,
+                newAccountId = { ids.removeFirst() },
+                authConnectors = registry,
+            )
+        manager.complete(tokens.copy(providerAccountId = "org-one"))
+        manager.complete(tokens.copy(providerAccountId = "org-two"))
+
+        manager.signOut("claude-one")
+
+        assertNull(registry.get(Provider.Claude).restore("claude-one"))
+        assertEquals(
+            "access",
+            registry.get(Provider.Claude).restore("claude-two")?.accessToken,
+        )
+        assertEquals(listOf("claude-two"), accounts.state.value.map { it.account.id })
+    }
+
+    @Test
     fun `an account without a label is named after its provider`() = runTest {
         val account =
             SignInManager(InMemoryTokenStore(), MemoryAccounts()) { "x" }
