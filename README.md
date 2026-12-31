@@ -3,7 +3,7 @@
 Headroom shows how much of your AI subscriptions you have left, and when each limit resets.
 It runs on Android phones and tablets, on iOS, and in the menu bar of your Mac.
 
-It works with **Claude, ChatGPT Codex, GitHub Copilot, Grok, Z.AI, Kimi Code, OpenCode Go, JetBrains AI and **Muse Code** (Meta's developer CLI, not the consumer Muse app)**.
+It works with **Claude, ChatGPT Codex, GitHub Copilot, Grok, Z.AI, Kimi Code, OpenCode Go, JetBrains AI and Muse Code** (Meta's developer CLI, not the consumer Muse app).
 
 <p align="center">
   <img src="docs/screenshots/overview.png" alt="Headroom on Android: the next reset, and the usage of each account" width="200">
