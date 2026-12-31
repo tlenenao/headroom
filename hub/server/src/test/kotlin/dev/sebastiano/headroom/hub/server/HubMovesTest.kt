@@ -423,6 +423,26 @@ class HubMovesTest {
     }
 
     @Test
+    fun `a Muse Web session moves to the hub without changing its credential kind`() =
+        hub(Provider.MuseWeb) {
+            val moved = account().copy(
+                provider = Provider.MuseWeb.id,
+                signIn = MovedSignIn(
+                    kind = MovedSignIn.WEB_SESSION,
+                    accessToken = "muse-session-cookie",
+                ),
+            )
+            prepare(moved)
+            val receipt = commit().receipts.single()
+            val id = assertNotNull(receipt.hubId)
+            val stored = assertNotNull(accounts.tokens.load(id))
+
+            assertEquals(dev.sebastiano.headroom.auth.CredentialKind.WebSession, stored.kind)
+            assertEquals("muse-session-cookie", stored.accessToken)
+            assertFalse(assertNotNull(sealed()).decodeToString().contains("muse-session-cookie"))
+        }
+
+    @Test
     fun `a second sign-in moves with its account`() =
         hub(Provider.ZAi) {
             prepare(zCodeAccount("z-1"))
