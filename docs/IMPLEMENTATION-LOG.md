@@ -86,7 +86,8 @@
 - La suppression locale n'est pas présentée comme une révocation distante : aucun fournisseur
   ne dispose ici d'une opération de révocation vérifiée.
 - Tests ajoutés pour la découverte des dix fournisseurs, les méthodes réellement disponibles,
-  deux comptes Muse Web simultanés, la suppression isolée et les identifiants en doublon.
+  deux comptes Muse Web simultanés, la suppression isolée, le refus des collisions inter-fournisseurs
+  sur un accountId et les identifiants de connecteur en doublon.
 - Validation JVM/Android, Lint, instrumentation WebView et APK : en attente du prochain workflow
   sur le commit final de cette tranche ; aucun résultat n'est présumé.
 - Limitation restante : les écrans et contrôleurs de connexion historiques appellent encore
