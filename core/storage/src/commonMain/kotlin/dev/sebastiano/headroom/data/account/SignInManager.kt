@@ -2,11 +2,11 @@ package dev.sebastiano.headroom.data.account
 
 import dev.sebastiano.headroom.auth.AuthException
 import dev.sebastiano.headroom.auth.CredentialKind
+import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.CursorCredential
 import dev.sebastiano.headroom.auth.StoredCredential
 import dev.sebastiano.headroom.auth.TokenSet
 import dev.sebastiano.headroom.auth.TokenStore
-import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.ZCodeCredential
 import dev.sebastiano.headroom.data.AccountsRepository
 import dev.sebastiano.headroom.model.Account
@@ -95,7 +95,6 @@ public class SignInManager(
             throw DifferentAccountException(accountId)
         }
         val validated = validateApiKey(tokens)
-        val credential = tokens.toCredential(accountId)
         // A concurrent refresh can bump the revision between the load and the save: try again.
         repeat(SAVE_ATTEMPTS) {
             val current = store.load(accountId)
@@ -213,13 +212,6 @@ public class SignInManager(
                     expectedAccount = current?.label,
                 )
             }
-            val credential =
-                tokens
-                    .copy(
-                        providerAccountId = tokens.providerAccountId ?: current?.providerAccountId,
-                        label = tokens.label ?: current?.label,
-                    )
-                    .toCredential(credentialId)
             if (
                 persistCredential(
                     credentialId,
