@@ -52,25 +52,36 @@ public class ProviderAuthConnector(
         require(accountId.isNotBlank()) { "An account id is required" }
         require(tokens.provider == provider) { "Sign-in result belongs to a different provider" }
         val previous = store.load(accountId)
+        require(previous == null || previous.provider == provider) {
+            "Account id belongs to a different provider"
+        }
         return store.save(tokens.toCredential(accountId), expectedRevision = previous?.revision)
     }
 
     /** Restores one account without refreshing it or touching any other account. */
-    public suspend fun restore(accountId: String): StoredCredential? = store.loadForSure(accountId)
+    public suspend fun restore(accountId: String): StoredCredential? =
+        store.loadForSure(accountId)?.also(::requireOwnedCredential)
 
     /**
      * Returns a currently valid credential, refreshing it through the existing per-account engine.
      */
-    public suspend fun validate(accountId: String): StoredCredential =
-        credentials.validCredential(accountId)
+    public suspend fun validate(accountId: String): StoredCredential {
+        restore(accountId) ?: throw AuthException.NotSignedIn(accountId)
+        return credentials.validCredential(accountId).also(::requireOwnedCredential)
+    }
 
     /** Explicit refresh entry point; unexpired credentials are returned without network work. */
-    public suspend fun refresh(accountId: String): StoredCredential = credentials.validCredential(accountId)
+    public suspend fun refresh(accountId: String): StoredCredential = validate(accountId)
 
     /** Deletes only the selected account's local credential. This is not remote token revocation. */
     public suspend fun removeAccount(accountId: String) {
         require(accountId.isNotBlank()) { "An account id is required" }
+        restore(accountId)
         store.delete(accountId)
+    }
+
+    private fun requireOwnedCredential(credential: StoredCredential) {
+        require(credential.provider == provider) { "Account id belongs to a different provider" }
     }
 }
 
