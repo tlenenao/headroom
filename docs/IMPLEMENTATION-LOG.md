@@ -143,3 +143,18 @@
 - Correction d'isolation UI : le champ cookie manuel est maintenant mémorisé par `accountId`.
   Un changement de compte réinitialise donc la saisie et ne peut pas réutiliser le cookie tapé
   pour le compte précédent.
+
+
+### Correction CI — tests KMP Android de core:storage
+
+- Le run `53050521994` échouait avant l'exécution des tests : AGP/Kotlin signalait que
+  `commonTest` existait sans tests hôte Android activés, puis Gradle ne trouvait pas
+  `:core:storage:testDebugUnitTest`.
+- Le plugin convention `KmpAndroidLibraryConventionPlugin` active désormais
+  `withHostTest {}` sur la cible Android KMP. Cette compilation crée `androidHostTest`
+  et inclut le source set `commonTest` dans son arbre de tests.
+- Le workflow appelle les tâches KMP réelles : `:core:storage:jvmTest` et
+  `:core:storage:testAndroidHostTest`. La première conserve l'exécution JVM rapide ;
+  la seconde valide aussi la compilation/exécution de `commonTest` sur la cible Android.
+- Les étapes Android app unit tests, instrumented WebView, Lint et APK restent obligatoires.
+- Validation d'exécution : en attente du run GitHub Actions déclenché par ce commit.

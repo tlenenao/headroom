@@ -29,8 +29,8 @@ jobs:
       - name: Set up JDK, Android SDK and Gradle
         uses: ./.github/actions/setup-ci
 
-      - name: Run connector and sign-in manager tests
-        run: ./gradlew :core:quota:jvmTest :core:auth:jvmTest :core:storage:testDebugUnitTest
+      - name: Run connector, sign-in manager and storage tests
+        run: ./gradlew :core:quota:jvmTest :core:auth:jvmTest :core:storage:jvmTest :core:storage:testAndroidHostTest
 
       - name: Run Android unit tests
         run: ./gradlew :app:testDebugUnitTest
@@ -66,5 +66,7 @@ jobs:
           path: |
             app/build/reports/
             app/build/test-results/
+            core/storage/build/reports/
+            core/storage/build/test-results/
           if-no-files-found: ignore
           retention-days: 14
