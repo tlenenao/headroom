@@ -124,3 +124,15 @@
 - Limitation restante : les opérations de quota sont encore exposées par `core:quota` et leur
   exécution n'est pas encore entièrement regroupée dans le contrat commun `ProviderConnector`.
   La migration du moteur WebView et l'exécution instrumentée restent à poursuivre.
+
+- Compatibilité source conservée : les nouveaux paramètres optionnels du `SignInManager` et de
+  `AuthSignInSteps` sont placés avant leur paramètre lambda final afin de préserver les appels
+  Kotlin existants avec trailing lambda.
+- Le workflow Android exécute désormais aussi `:core:storage:testDebugUnitTest`, qui contient
+  les tests du gestionnaire de connexion modifié.
+- Le job Android active KVM avant le démarrage du managed device. Cela corrige la configuration
+  runner identifiée dans les précédents logs d'émulateur ; l'instrumentation WebView reste activée
+  et obligatoire.
+- Ces changements CI sont poussés ; le résultat du workflow associé au dernier commit doit encore
+  être récupéré. Les runs déclenchés par les commits intermédiaires ont été annulés par
+  `cancel-in-progress` pendant les mises à jour successives et ne constituent pas une validation.
