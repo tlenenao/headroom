@@ -29,6 +29,7 @@ class ProviderWebSessionPolicyTest {
     fun `profile names are stable per account and distinct across accounts`() {
         assertEquals(policy.profileName("account-a"), policy.profileName("account-a"))
         assertNotEquals(policy.profileName("account-a"), policy.profileName("account-b"))
+        assertNotEquals(policy.profileName("a/b"), policy.profileName("ab"))
     }
 
     @Test
