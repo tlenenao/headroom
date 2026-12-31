@@ -6,6 +6,7 @@ import dev.sebastiano.headroom.auth.CursorCredential
 import dev.sebastiano.headroom.auth.StoredCredential
 import dev.sebastiano.headroom.auth.TokenSet
 import dev.sebastiano.headroom.auth.TokenStore
+import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.ZCodeCredential
 import dev.sebastiano.headroom.data.AccountsRepository
 import dev.sebastiano.headroom.model.Account
@@ -57,6 +58,7 @@ public class SignInManager(
     private val onSignedIn: suspend () -> Unit = {},
     private val onAllSignedOut: suspend () -> Unit = {},
     private val newAccountId: () -> String = { Uuid.random().toString() },
+    private val authConnectors: ProviderAuthConnectorRegistry? = null,
 ) {
     /** Keeps a second sign-in (ZCode, Cursor) from saving while a sign-out runs. */
     private val secondaryLock = Mutex()
@@ -65,7 +67,9 @@ public class SignInManager(
         val validated = validateApiKey(tokens)
         val account =
             Account(newAccountId(), tokens.provider, tokens.label ?: tokens.provider.displayName)
-        store.save(tokens.toCredential(account.id), expectedRevision = null)
+        if (persistCredential(account.id, tokens, expectedRevision = null) == null) {
+            throw IOException("Could not save the sign-in of account ${account.id}")
+        }
         accounts.addAccount(account)
         onSignedIn()
         storeValidatedOrRefresh(account.id, validated)
@@ -98,7 +102,13 @@ public class SignInManager(
             if (isAnotherAccount(account, current, tokens)) {
                 throw DifferentAccountException(accountId)
             }
-            if (store.save(credential, expectedRevision = current?.revision) != null) {
+            if (
+                persistCredential(
+                    accountId,
+                    tokens,
+                    expectedRevision = current?.revision,
+                ) != null
+            ) {
                 val label = tokens.label?.takeIf { newLabel -> newLabel != account.label }
                 if (label != null) accounts.relabelAccount(accountId, label)
                 onSignedIn()
@@ -210,7 +220,16 @@ public class SignInManager(
                         label = tokens.label ?: current?.label,
                     )
                     .toCredential(credentialId)
-            if (store.save(credential, expectedRevision = current?.revision) != null) return true
+            if (
+                persistCredential(
+                    credentialId,
+                    tokens.copy(
+                        providerAccountId = tokens.providerAccountId ?: current?.providerAccountId,
+                        label = tokens.label ?: current?.label,
+                    ),
+                    expectedRevision = current?.revision,
+                ) != null
+            ) return true
         }
         throw IOException("Could not save the $name sign-in of account $accountId")
     }
@@ -237,6 +256,19 @@ public class SignInManager(
         }
         return null
     }
+
+    /** Saves through the provider registry when the application has wired it. */
+    private suspend fun persistCredential(
+        accountId: String,
+        tokens: TokenSet,
+        expectedRevision: Long?,
+    ): StoredCredential? =
+        authConnectors?.get(tokens.provider)?.persist(accountId, tokens, expectedRevision)
+            ?: if (authConnectors == null) {
+                store.save(tokens.toCredential(accountId), expectedRevision)
+            } else {
+                null
+            }
 
     public suspend fun signOut(accountId: String) {
         secondaryLock.withLock {
