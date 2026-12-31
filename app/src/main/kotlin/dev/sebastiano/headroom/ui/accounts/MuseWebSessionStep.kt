@@ -1,7 +1,6 @@
 package dev.sebastiano.headroom.ui.accounts
 
 import android.annotation.SuppressLint
-import android.net.Uri
 import android.webkit.SslErrorHandler
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -115,7 +114,12 @@ internal fun MuseWebSessionStep(
                             override fun shouldOverrideUrlLoading(
                                 view: WebView,
                                 request: WebResourceRequest,
-                            ): Boolean = !policy.allows(request.url)
+                            ): Boolean =
+                                !policy.allows(
+                                    request.url.scheme,
+                                    request.url.host,
+                                    request.url.port,
+                                )
 
                             @SuppressLint("WebViewClientOnReceivedSslError")
                             override fun onReceivedSslError(

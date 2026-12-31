@@ -1,6 +1,5 @@
 package dev.sebastiano.headroom.ui.accounts
 
-import android.net.Uri
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -12,16 +11,18 @@ class ProviderWebSessionPolicyTest {
 
     @Test
     fun `allows HTTPS on the provider host and its subdomains`() {
-        assertTrue(policy.allows(Uri.parse("https://muse.ai")))
-        assertTrue(policy.allows(Uri.parse("https://auth.muse.ai/login")))
+        assertTrue(policy.allows("https", "muse.ai", -1))
+        assertTrue(policy.allows("https", "auth.muse.ai", 443))
     }
 
     @Test
     fun `rejects insecure ports and lookalike domains`() {
-        assertFalse(policy.allows(Uri.parse("http://muse.ai")))
-        assertFalse(policy.allows(Uri.parse("https://muse.ai:444")))
-        assertFalse(policy.allows(Uri.parse("https://muse.ai.attacker.example")))
-        assertFalse(policy.allows(Uri.parse("https://attacker-muse.ai")))
+        assertFalse(policy.allows("http", "muse.ai", -1))
+        assertFalse(policy.allows("https", "muse.ai", 444))
+        assertFalse(policy.allows("https", "muse.ai.attacker.example", -1))
+        assertFalse(policy.allows("https", "attacker-muse.ai", -1))
+        assertFalse(policy.allows("file", "muse.ai", -1))
+        assertFalse(policy.allows("https", null, -1))
     }
 
     @Test

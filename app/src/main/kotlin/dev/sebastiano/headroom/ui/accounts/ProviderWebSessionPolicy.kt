@@ -1,6 +1,5 @@
 package dev.sebastiano.headroom.ui.accounts
 
-import android.net.Uri
 import java.util.UUID
 
 /**
@@ -35,13 +34,14 @@ internal data class ProviderWebSessionPolicy(
     }
 
     /** Rejects redirects, insecure schemes, non-standard ports and lookalike domains. */
-    fun allows(uri: Uri): Boolean {
-        val host = uri.host?.lowercase() ?: return false
-        return uri.scheme == "https" &&
-            (uri.port == -1 || uri.port == 443) &&
+    fun allows(scheme: String?, host: String?, port: Int): Boolean {
+        val normalizedHost = host?.lowercase() ?: return false
+        return scheme == "https" &&
+            (port == -1 || port == 443) &&
             allowedHosts.any { allowed ->
-                val normalized = allowed.lowercase()
-                host == normalized || host.endsWith(".$normalized")
+                val normalizedAllowed = allowed.lowercase()
+                normalizedHost == normalizedAllowed ||
+                    normalizedHost.endsWith(".$normalizedAllowed")
             }
     }
 }

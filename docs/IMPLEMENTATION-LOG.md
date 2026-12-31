@@ -4,7 +4,7 @@
 
 - Ajout de `MuseWebUsageReader` (lecture seule de muse.ai) et de ses tests, d'après
   [Token Monitor](https://github.com/Javis603/token-monitor) (MIT, Copyright (c) 2026 Javis).
-- Les tests JVM de `core:quota` et `core:auth` sont dans le workflow Android APK (`0f786d62`).
+- Les tests JVM de `core:quota` et `:core:auth` sont dans le workflow Android APK (`0f786d62`).
 - Workflow Android APK vert sur `0f786d62` (run 53026600561) : tests des connecteurs, tests de `:app`,
   lint de `:app` et APK de debug. Ce n'est pas `./gradlew check` complet : le workflow CI ne tourne que
   sur `main` et les pull requests.
@@ -32,7 +32,7 @@
 - Extraction d'une politique WebView réutilisable (`ProviderWebSessionPolicy`) : URL de départ HTTPS, liste blanche de domaines, contrôle de port, activation explicite de JavaScript / DOM storage et nom de profil propre à chaque compte.
 - Muse Web est rebranché sur cette politique ; les règles de navigation et l'isolation du profil ne sont plus codées en dur dans le composable.
 - Ajout d'une primitive de nettoyage des profils interrompus, paramétrée par préfixe fournisseur.
-- Tests ajoutés pour les domaines autorisés, les domaines ressemblants, les schémas / ports refusés et l'isolation des noms de profils.
+- Tests ajoutés pour les domaines autorisés, les domaines ressemblants, les schémas / ports refusés et l'isolation des noms de profils. Les tests de politique utilisent des chaînes simples pour rester exécutables sur la JVM sans dépendre des stubs Android `Uri`.
 - Validation locale non exécutée dans cet environnement. Le résultat de la CI déclenchée par le push sera consigné après vérification.
 
 ### Prochaine tranche
