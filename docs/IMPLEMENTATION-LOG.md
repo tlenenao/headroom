@@ -23,26 +23,29 @@
 - Tests connecteurs et tests unitaires Android : réussis.
 - Android Lint : échec avec quatre erreurs dans `ProviderWebSessionStep.kt` :
   `ModifierParameter` et trois occurrences de `UseKtx`.
-- Correctif appliqué dans `fa1c5431) : déplacement de `modifier` au premier paramètre optionnel
+- Correctif appliqué dans `fa1c5431` : déplacement de `modifier` au premier paramètre optionnel
   et remplacement des trois appels `Uri.parse` par `String.toUri()`.
-- Le run `53045829318` est en cours de validation du correctif ; aucune réussite Lint ou APK
-  n'est revendiquée avant sa conclusion GitHub.
+- Le run `53045829318` a été annulé par le push suivant avant Lint et APK.
 
 ### Durcissement P0 — support runtime et profils
 
 - Le composable vérifie maintenant `WebViewFeature.MULTI_PROFILE` avant tout accès à
   `ProfileStore`. Les appareils incompatibles disposent du formulaire de cookie manuel déjà
   localisé, sans retomber sur le profil WebView partagé.
+- La composition est indexée par le nom du profil : un changement de compte recrée réellement la
+  WebView, qui ne peut donc pas conserver le profil du compte précédent.
+- La destruction de la WebView est attachée au callback `AndroidView.onRelease`; le nettoyage
+  des cookies et du WebStorage reste lié à la durée de vie du profil.
 - Ajout d'un test instrumenté Android vérifiant l'isolation des cookies entre deux profils,
   l'affectation effective d'une WebView au profil attendu et le nettoyage limité au préfixe
   du compte concerné.
 - Le workflow exécute ce test sur le device virtuel Pixel 9 API 37 avant Lint et l'APK.
-- Ces tests instrumentés ne sont pas encore exécutés : leur résultat dépend du prochain run CI.
+- Le run `53046234525` est le premier run qui inclut ce test ; résultat non encore disponible.
 
 ### Prochaine tranche
 
 - Vérifier le résultat du workflow qui inclut les tests instrumentés, puis corriger tout échec.
-- Finaliser les tests de redirections, refus SSL, destruction de WebView et interruption du cycle.
+- Compléter les tests de redirections, refus SSL et interruption du cycle.
 - Introduire le contrat `ProviderConnector` qui réunit métadonnées, capacités, authentification,
   sessions et récupération des quotas ; raccorder les connecteurs existants au registre.
 - Ajouter des limites de concurrence par fournisseur au rafraîchissement global tout en conservant

@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -84,98 +85,105 @@ internal fun ProviderWebSessionStep(
     }
 
     val profileName = remember(policy.profilePrefix, accountId) { policy.profileName(accountId) }
-    // ProfileStore and all profile APIs are feature-gated. The check above must remain before
-    // this call; ProfileStore.getInstance() throws when MULTI_PROFILE is unavailable.
-    val profileStore = remember { ProfileStore.getInstance() }
-    val profile = remember(profileName) { profileStore.getOrCreateProfile(profileName) }
-    val webViewRef = remember { mutableStateOf<WebView?>(null) }
-    var webView by remember { mutableStateOf<WebView?>(null) }
+    // A changed account must replace the AndroidView, not merely update the profile cleanup effect.
+    // AndroidView's factory runs once per node; key(profileName) prevents a view from retaining
+    // the previous account's profile when the account changes without leaving this screen.
+    key(profileName) {
+        // ProfileStore and all profile APIs are feature-gated. The check above must remain before
+        // this call; ProfileStore.getInstance() throws when MULTI_PROFILE is unavailable.
+        val profileStore = remember { ProfileStore.getInstance() }
+        val profile = remember(profileName) { profileStore.getOrCreateProfile(profileName) }
+        var webView by remember { mutableStateOf<WebView?>(null) }
 
-    DisposableEffect(profile) {
-        onDispose {
-            webViewRef.value?.apply {
-                stopLoading()
-                clearCache(true)
-                clearHistory()
-                clearFormData()
-                destroy()
+        DisposableEffect(profile) {
+            onDispose {
+                profile.cookieManager.removeAllCookies { profile.cookieManager.flush() }
+                profile.webStorage.deleteAllData()
             }
-            profile.cookieManager.removeAllCookies { profile.cookieManager.flush() }
-            profile.webStorage.deleteAllData()
         }
-    }
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(text = body, style = MaterialTheme.typography.bodyLarge)
-        AndroidView(
-            factory = { context ->
-                WebView(context).also { view ->
-                    WebViewCompat.setProfile(view, profileName)
-                    // JavaScript is opt-in per provider. No bridge is exposed to page content.
-                    @SuppressLint("SetJavaScriptEnabled")
-                    fun configureSettings() {
-                        view.settings.apply {
-                            javaScriptEnabled = policy.javaScriptEnabled
-                            domStorageEnabled = policy.domStorageEnabled
-                            allowFileAccess = false
-                            allowContentAccess = false
-                            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                        }
-                    }
-                    configureSettings()
-                    view.webViewClient =
-                        object : WebViewClient() {
-                            override fun shouldOverrideUrlLoading(
-                                view: WebView,
-                                request: WebResourceRequest,
-                            ): Boolean =
-                                !policy.allows(
-                                    request.url.scheme,
-                                    request.url.host,
-                                    request.url.port,
-                                )
-
-                            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
-                                val uri = url.toUri()
-                                return !policy.allows(uri.scheme, uri.host, uri.port)
-                            }
-
-                            @SuppressLint("WebViewClientOnReceivedSslError")
-                            override fun onReceivedSslError(
-                                view: WebView,
-                                handler: SslErrorHandler,
-                                error: android.net.http.SslError,
-                            ) {
-                                handler.cancel()
+        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(text = body, style = MaterialTheme.typography.bodyLarge)
+            AndroidView(
+                factory = { context ->
+                    WebView(context).also { view ->
+                        WebViewCompat.setProfile(view, profileName)
+                        // JavaScript is opt-in per provider. No bridge is exposed to page content.
+                        @SuppressLint("SetJavaScriptEnabled")
+                        fun configureSettings() {
+                            view.settings.apply {
+                                javaScriptEnabled = policy.javaScriptEnabled
+                                domStorageEnabled = policy.domStorageEnabled
+                                allowFileAccess = false
+                                allowContentAccess = false
+                                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                             }
                         }
-                    profile.webStorage.deleteAllData()
-                    profile.cookieManager.removeAllCookies {
-                        profile.cookieManager.flush()
-                        view.post {
-                            if (policy.allowsStartUrl()) view.loadUrl(policy.startUrl)
+                        configureSettings()
+                        view.webViewClient =
+                            object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView,
+                                    request: WebResourceRequest,
+                                ): Boolean =
+                                    !policy.allows(
+                                        request.url.scheme,
+                                        request.url.host,
+                                        request.url.port,
+                                    )
+
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView,
+                                    url: String,
+                                ): Boolean {
+                                    val uri = url.toUri()
+                                    return !policy.allows(uri.scheme, uri.host, uri.port)
+                                }
+
+                                @SuppressLint("WebViewClientOnReceivedSslError")
+                                override fun onReceivedSslError(
+                                    view: WebView,
+                                    handler: SslErrorHandler,
+                                    error: android.net.http.SslError,
+                                ) {
+                                    handler.cancel()
+                                }
+                            }
+                        profile.webStorage.deleteAllData()
+                        profile.cookieManager.removeAllCookies {
+                            profile.cookieManager.flush()
+                            view.post {
+                                if (policy.allowsStartUrl()) view.loadUrl(policy.startUrl)
+                            }
                         }
+                        webView = view
                     }
-                    webViewRef.value = view
-                    webView = view
-                }
-            },
-            modifier = Modifier.fillMaxWidth().height(420.dp),
-        )
-        if (sessionRejected) {
-            Text(text = invalidSessionMessage, color = MaterialTheme.colorScheme.error)
-        }
-        Button(
-            onClick = {
-                val cookie =
-                    webView?.let {
-                        WebViewCompat.getProfile(it).cookieManager.getCookie(policy.startUrl)
-                    }.orEmpty()
-                if (validateSession(cookie)) onSession(cookie)
-            },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(submitLabel)
+                },
+                modifier = Modifier.fillMaxWidth().height(420.dp),
+                onRelease = { released ->
+                    released.stopLoading()
+                    released.clearCache(true)
+                    released.clearHistory()
+                    released.clearFormData()
+                    released.destroy()
+                    if (webView === released) webView = null
+                },
+            )
+            if (sessionRejected) {
+                Text(text = invalidSessionMessage, color = MaterialTheme.colorScheme.error)
+            }
+            Button(
+                onClick = {
+                    val cookie =
+                        webView?.let {
+                            WebViewCompat.getProfile(it).cookieManager.getCookie(policy.startUrl)
+                        }.orEmpty()
+                    if (validateSession(cookie)) onSession(cookie)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(submitLabel)
+            }
         }
     }
 }
