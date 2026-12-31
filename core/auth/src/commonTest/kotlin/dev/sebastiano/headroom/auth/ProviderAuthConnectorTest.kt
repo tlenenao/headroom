@@ -62,6 +62,16 @@ class ProviderAuthConnectorTest {
     }
 
     @Test
+    fun `auth methods creates a complete registry for all real providers`() {
+        val registry = AuthMethods(http = { error("no network in this test") })
+            .connectorRegistry(InMemoryTokenStore())
+
+        assertEquals(Provider.entries.map { it.id }.toSet(), registry.all().map { it.provider.id }.toSet())
+        assertEquals(setOf(ProviderAuthMethod.WebSession), registry.get(Provider.MuseWeb).metadata.methods)
+        assertEquals(setOf(ProviderAuthMethod.DeviceCode), registry.get(Provider.Muse).metadata.methods)
+    }
+
+    @Test
     fun `registry rejects duplicate provider identities`() {
         val store = InMemoryTokenStore()
         val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), store)
