@@ -52,3 +52,22 @@
   la coalescence actuelle par compte.
 - Étudier les adapters grand public Grok, Mistral / Le Chat, Claude et Gemini sans supposer
   d'endpoints non vérifiés.
+
+### P1 — premier raccordement du registre de connecteurs
+
+- Ajout de `ProviderConnector`, `ProviderConnectorMetadata`,
+  `ProviderAuthenticationMethod` et `ProviderConnectorRegistry` dans `core:quota`.
+- Chaque connecteur enregistré expose son identifiant persistant, son nom, ses méthodes
+  d'authentification réellement disponibles et son `QuotaFetcher` de production.
+- Les dix fournisseurs déjà implémentés sont enregistrés via leurs fetchers existants ; les
+  identifiants distincts `muse` (Muse Code) et `muse-web` (Muse grand public) restent séparés.
+- `QuotaFetchers` délègue maintenant la résolution des lectures de quotas au registre commun.
+  Les appels existants restent compatibles, mais ne contournent plus le registre.
+- Le registre permet l'enregistrement et le retrait indépendants, refuse les doublons et vérifie
+  la cohérence entre identifiant stable, fournisseur et fetcher.
+- Tests ajoutés pour les métadonnées et méthodes d'authentification par défaut, l'enregistrement,
+  le retrait, les identifiants incompatibles et les doublons.
+- Limitation explicite : cette tranche raccorde réellement la découverte et l'exécution des
+  fetchers. Les opérations de cycle de vie d'authentification (initialisation, validation,
+  déconnexion, restauration et révocation) restent encore dans `AuthMethods` / `CredentialProvider`
+  et seront migrées sans remplacer leur stockage chiffré existant.
