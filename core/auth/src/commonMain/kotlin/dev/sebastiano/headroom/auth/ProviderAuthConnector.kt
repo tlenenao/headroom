@@ -1,7 +1,6 @@
 package dev.sebastiano.headroom.auth
 
 import dev.sebastiano.headroom.model.Provider
-import kotlin.time.Clock
 
 /** Authentication mechanism exposed by the operational provider-authentication registry. */
 public enum class ProviderAuthMethod {
@@ -35,7 +34,10 @@ public class ProviderAuthConnector(
     private val credentials: CredentialProvider = authMethods.credentialProvider(store),
 ) {
     public val metadata: ProviderAuthMetadata =
-        ProviderAuthMetadata(provider, authMethods.forProvider(provider).toProviderAuthMethods(provider))
+        ProviderAuthMetadata(
+            provider,
+            authMethods.forProvider(provider).toProviderAuthMethods(provider),
+        )
 
     /** Returns the real sign-in flow already implemented for this provider. */
     public fun beginSignIn(remote: Boolean = false): AuthMethod =
@@ -56,9 +58,12 @@ public class ProviderAuthConnector(
     /** Restores one account without refreshing it or touching any other account. */
     public suspend fun restore(accountId: String): StoredCredential? = store.loadForSure(accountId)
 
-    /** Returns a currently valid credential, refreshing it through the existing per-account engine. */
-    public suspend fun validate(accountId: String): StoredCredential = credentials.validCredential(accountId)
-    
+    /**
+     * Returns a currently valid credential, refreshing it through the existing per-account engine.
+     */
+    public suspend fun validate(accountId: String): StoredCredential =
+        credentials.validCredential(accountId)
+
     /** Explicit refresh entry point; unexpired credentials are returned without network work. */
     public suspend fun refresh(accountId: String): StoredCredential = credentials.validCredential(accountId)
 
@@ -84,7 +89,8 @@ public class ProviderAuthConnectorRegistry(connectors: List<ProviderAuthConnecto
     }
 
     public fun get(provider: Provider): ProviderAuthConnector =
-        byId[provider.id] ?: throw NoSuchElementException("No authentication connector for ${provider.id}")
+        byId[provider.id]
+            ?: throw NoSuchElementException("No authentication connector for ${provider.id}")
 
     public fun getById(id: String): ProviderAuthConnector? = byId[id]
 
@@ -96,5 +102,11 @@ private fun AuthMethod.toProviderAuthMethods(provider: Provider): Set<ProviderAu
         is AuthMethod.Browser -> setOf(ProviderAuthMethod.BrowserOAuth)
         is AuthMethod.DeviceCode -> setOf(ProviderAuthMethod.DeviceCode)
         is AuthMethod.ApiKey ->
-            setOf(if (provider == Provider.MuseWeb) ProviderAuthMethod.WebSession else ProviderAuthMethod.ApiKey)
+            setOf(
+                if (provider == Provider.MuseWeb) {
+                    ProviderAuthMethod.WebSession
+                } else {
+                    ProviderAuthMethod.ApiKey
+                },
+            )
     }
