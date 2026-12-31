@@ -10,10 +10,10 @@ import androidx.webkit.WebViewFeature
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
@@ -21,8 +21,8 @@ class ProviderWebSessionProfileTest {
     @Test
     fun accountProfilesIsolateCookiesAndCleanupOnlyTheirOwnPrefix() {
         assertTrue(
-            WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE),
             "The CI WebView provider must support AndroidX MULTI_PROFILE",
+            WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE),
         )
 
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -73,7 +73,7 @@ class ProviderWebSessionProfileTest {
     private fun setCookie(manager: CookieManager, value: String) {
         val completed = CountDownLatch(1)
         manager.setCookie(TEST_URL, "session=$value; Path=/; Secure") { completed.countDown() }
-        assertTrue(completed.await(5, TimeUnit.SECONDS), "Cookie write did not complete")
+        assertTrue("Cookie write did not complete", completed.await(5, TimeUnit.SECONDS))
         manager.flush()
     }
 
