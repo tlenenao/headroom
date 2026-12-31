@@ -42,6 +42,6 @@ internal fun MuseWebSessionStep(
         invalidSessionMessage = stringResource(R.string.muse_web_browser_no_session),
         sessionRejected = state.keyRejected,
         validateSession = { it.isNotBlank() },
-        onSession = actions::onSubmitApiKey,
+        onSession = actions.onSubmitApiKey,
     )
 }
