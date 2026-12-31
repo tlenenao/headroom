@@ -41,6 +41,10 @@ internal fun MuseWebSessionStep(
         submitLabel = stringResource(R.string.muse_web_browser_use_session),
         invalidSessionMessage = stringResource(R.string.muse_web_browser_no_session),
         sessionRejected = state.keyRejected,
+        manualBody = stringResource(R.string.muse_web_manual_cookie_body),
+        manualCookieLabel = stringResource(R.string.muse_web_cookie_label),
+        manualSubmitLabel = stringResource(R.string.muse_web_cookie_submit),
+        manualRejectedMessage = stringResource(R.string.muse_web_cookie_rejected),
         validateSession = { it.isNotBlank() },
         onSession = actions.onSubmitApiKey,
     )

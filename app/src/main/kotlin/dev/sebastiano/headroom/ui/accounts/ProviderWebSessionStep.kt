@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -25,12 +26,15 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 
 /**
  * Configurable consumer-web sign-in surface. Every account receives its own AndroidX WebView
  * profile; the extracted session is handed to the caller for encrypted persistence.
  *
  * The component deliberately exposes no JavaScript bridge and never accepts SSL exceptions.
+ * Devices without AndroidX WebKit's multi-profile runtime feature get a manual cookie fallback;
+ * they never silently use the shared default WebView profile.
  */
 @SuppressLint("RequiresFeature")
 @Composable
@@ -42,10 +46,46 @@ internal fun ProviderWebSessionStep(
     submitLabel: String,
     invalidSessionMessage: String,
     sessionRejected: Boolean,
+    manualBody: String,
+    manualCookieLabel: String,
+    manualSubmitLabel: String,
+    manualRejectedMessage: String,
     validateSession: (String) -> Boolean = { it.isNotBlank() },
     onSession: (String) -> Unit,
 ) {
+    val supportsMultiProfile =
+        remember { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }
+    if (!supportsMultiProfile) {
+        var manualCookie by remember { mutableStateOf("") }
+        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(text = manualBody, style = MaterialTheme.typography.bodyLarge)
+            OutlinedTextField(
+                value = manualCookie,
+                onValueChange = { manualCookie = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(manualCookieLabel) },
+                singleLine = true,
+            )
+            if (sessionRejected) {
+                Text(text = manualRejectedMessage, color = MaterialTheme.colorScheme.error)
+            }
+            Button(
+                onClick = {
+                    val cookie = manualCookie.trim()
+                    if (validateSession(cookie)) onSession(cookie)
+                },
+                enabled = manualCookie.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(manualSubmitLabel)
+            }
+        }
+        return
+    }
+
     val profileName = remember(policy.profilePrefix, accountId) { policy.profileName(accountId) }
+    // ProfileStore and all profile APIs are feature-gated. The check above must remain before
+    // this call; ProfileStore.getInstance() throws when MULTI_PROFILE is unavailable.
     val profileStore = remember { ProfileStore.getInstance() }
     val profile = remember(profileName) { profileStore.getOrCreateProfile(profileName) }
     val webViewRef = remember { mutableStateOf<WebView?>(null) }

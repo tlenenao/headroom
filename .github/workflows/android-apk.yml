@@ -35,6 +35,9 @@ jobs:
       - name: Run Android unit tests
         run: ./gradlew :app:testDebugUnitTest
 
+      - name: Run Android WebView profile instrumented tests
+        run: ./gradlew :app:pixel9api37DebugAndroidTest
+
       - name: Run Android lint
         run: ./gradlew :app:lintDebug
 
