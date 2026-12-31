@@ -29,6 +29,9 @@ jobs:
       - name: Set up JDK, Android SDK and Gradle
         uses: ./.github/actions/setup-ci
 
+      - name: Run connector tests
+        run: ./gradlew :core:quota:jvmTest :core:auth:jvmTest
+
       - name: Run Android unit tests
         run: ./gradlew :app:testDebugUnitTest
 
