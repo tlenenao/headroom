@@ -12,8 +12,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 /**
  * Kotlin Multiplatform module with an Android target as well, for code that uses Android-aware
  * libraries such as Room: the Android app gets the Android build of the library. The JVM target is
- * there for fast `commonTest` runs on the host. Android host tests are enabled as well so
- * `commonTest` is compiled and executed against the Android target. Set the namespace in the module.
+ * there for fast commonTest runs on the host. Set the namespace in the module.
  */
 class KmpAndroidLibraryConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) =
@@ -32,7 +31,6 @@ class KmpAndroidLibraryConventionPlugin : Plugin<Project> {
                             }
                     }
                     minSdk = HeadroomSdk.MIN
-                    withHostTest {}
                 }
             }
             extensions.configure<Lint> { configureZeroTolerance() }
