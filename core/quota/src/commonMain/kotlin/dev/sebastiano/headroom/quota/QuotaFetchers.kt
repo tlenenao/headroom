@@ -5,17 +5,15 @@ import kotlin.time.Clock
 
 /** Looks up the [QuotaFetcher] for a [Provider]. */
 public class QuotaFetchers(fetchers: List<QuotaFetcher>) {
-    private val byProvider: Map<Provider, QuotaFetcher> = fetchers.associateBy { it.provider }
-
-    init {
-        require(byProvider.size == fetchers.size) { "Each provider needs exactly one fetcher" }
-    }
+    /** All quota reads are resolved through the shared provider connector registry. */
+    public val connectors: ProviderConnectorRegistry =
+        ProviderConnectorRegistry(fetchers.map { QuotaProviderConnector(it.provider, it) })
 
     /** @throws NoSuchElementException when no fetcher is registered for [provider]. */
-    public operator fun get(provider: Provider): QuotaFetcher =
-        byProvider[provider] ?: throw NoSuchElementException("No quota fetcher for $provider")
+    public operator fun get(provider: Provider): QuotaFetcher = connectors[provider].quotaFetcher
 
-    public fun getOrNull(provider: Provider): QuotaFetcher? = byProvider[provider]
+    public fun getOrNull(provider: Provider): QuotaFetcher? =
+        connectors.getOrNull(provider)?.quotaFetcher
 
     public companion object {
         /**
