@@ -169,6 +169,15 @@ public class AuthMethods(
         return page.scheme == "https" && (host == site || host.endsWith(".$site"))
     }
 
+    /**
+     * Builds the operational authentication registry for every provider in the application.
+     * Each connector shares this instance's real sign-in flows and the supplied encrypted store.
+     */
+    public fun connectorRegistry(store: TokenStore): ProviderAuthConnectorRegistry =
+        ProviderAuthConnectorRegistry(
+            Provider.entries.map { provider -> ProviderAuthConnector(provider, this, store) },
+        )
+
     /** A [CredentialProvider] over [store] that refreshes with [refreshers]. */
     public fun credentialProvider(store: TokenStore): CredentialProvider =
         CredentialProvider(store, refreshers, clock)
