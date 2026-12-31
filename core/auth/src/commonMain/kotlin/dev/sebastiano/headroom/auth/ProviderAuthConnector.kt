@@ -49,13 +49,27 @@ public class ProviderAuthConnector(
      * Returns null if another writer changed this account between load and save.
      */
     public suspend fun persist(accountId: String, tokens: TokenSet): StoredCredential? {
+        val previous = store.loadForSure(accountId)
+        return persist(accountId, tokens, previous?.revision)
+    }
+
+    /**
+     * Persists against the revision observed by the caller. A changed revision returns null,
+     * preserving the sign-in manager's retry and account-identity checks.
+     */
+    public suspend fun persist(
+        accountId: String,
+        tokens: TokenSet,
+        expectedRevision: Long?,
+    ): StoredCredential? {
         require(accountId.isNotBlank()) { "An account id is required" }
         require(tokens.provider == provider) { "Sign-in result belongs to a different provider" }
-        val previous = store.load(accountId)
+        val previous = store.loadForSure(accountId)
         require(previous == null || previous.provider == provider) {
             "Account id belongs to a different provider"
         }
-        return store.save(tokens.toCredential(accountId), expectedRevision = previous?.revision)
+        if (previous?.revision != expectedRevision) return null
+        return store.save(tokens.toCredential(accountId), expectedRevision = expectedRevision)
     }
 
     /** Restores one account without refreshing it or touching any other account. */
