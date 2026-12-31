@@ -97,13 +97,20 @@ internal fun MuseWebSessionStep(
             factory = { context ->
                 WebView(context).also { view ->
                     WebViewCompat.setProfile(view, profileName)
-                    view.settings.apply {
-                        javaScriptEnabled = true
+                    // Muse's sign-in page is a JavaScript application. This WebView is
+                    // restricted to HTTPS Muse origins, with file/content access disabled and
+                    // no JavaScript bridge exposed to page content.
+                    @SuppressLint("SetJavaScriptEnabled")
+                    fun configureSettings() {
+                        view.settings.apply {
+                            javaScriptEnabled = true
                         domStorageEnabled = true
                         allowFileAccess = false
                         allowContentAccess = false
-                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        }
                     }
+                    configureSettings()
                     view.webViewClient =
                         object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(
