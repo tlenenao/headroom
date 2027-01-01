@@ -156,38 +156,43 @@ class HomeViewModel(
             Environment(demo, loaded, busy, now, choice.first, choice.second, dismissed)
         }
 
-    val state: StateFlow<HomeUiState> =
-        combine(accountsWithResets, alerts, pastResets, environment, resetBursts, externalAccountStates) {
-                (accounts, justReset),
+    private val homeInputs =
+        combine(accountsWithResets, alerts, pastResets, environment, resetBursts) {
+                accounts,
                 switches,
                 history,
                 env,
-                bursts,
-                externalAccounts ->
-                homeUiState(
-                        accounts = accounts,
-                        now = env.now,
-                        alerts = switches,
-                        pastResets = history,
-                        isDemo = env.isDemo,
-                        accountsLoaded = env.accountsLoaded,
-                        isRefreshing = env.isRefreshing,
-                        justReset = justReset,
-                        cursorDismissed = env.cursorDismissed,
-                    )
-                    .let { home ->
-                        home.copy(
-                            display = env.display,
-                            accounts = home.accounts.sortedFor(env.sort),
-                            overviewSort = env.sort,
-                            accountsInYourOrder = home.accounts,
-                            resetBursts = bursts,
-                            externalAccounts = externalAccounts,
-                            externalProviderNames = externalProviderNames,
-                        )
-                    }
+                bursts ->
+                HomeInputs(accounts, switches, history, env, bursts)
             }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT), initialState())
+
+    val state: StateFlow<HomeUiState> =
+        combine(homeInputs, externalAccountStates) { input, externalAccounts ->
+            val (accounts, justReset) = input.accounts
+            homeUiState(
+                    accounts = accounts,
+                    now = input.environment.now,
+                    alerts = input.alerts,
+                    pastResets = input.history,
+                    isDemo = input.environment.isDemo,
+                    accountsLoaded = input.environment.accountsLoaded,
+                    isRefreshing = input.environment.isRefreshing || externalAccounts.any { it.isRefreshing },
+                    justReset = justReset,
+                    cursorDismissed = input.environment.cursorDismissed,
+                )
+                .let { home ->
+                    home.copy(
+                        display = input.environment.display,
+                        accounts = home.accounts.sortedFor(input.environment.sort),
+                        overviewSort = input.environment.sort,
+                        accountsInYourOrder = home.accounts,
+                        resetBursts = input.bursts,
+                        externalAccounts = externalAccounts,
+                        externalProviderNames = externalProviderNames,
+                        lastSyncedAt = (listOfNotNull(home.lastSyncedAt) + externalAccounts.mapNotNull { it.snapshot?.fetchedAt }).maxOrNull(),
+                    )
+                }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT), initialState())
 
     /** Which long windows the user toggled off per account id. Empty means all are shown. */
     private val hiddenChartWindows = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
@@ -367,6 +372,14 @@ class HomeViewModel(
                 accountsLoaded = accountsLoaded.value,
             )
             .copy(sortLoaded = false, externalAccounts = externalAccountStates.value, externalProviderNames = externalProviderNames)
+
+    private data class HomeInputs(
+        val accounts: Pair<List<AccountState>, Set<String>>,
+        val alerts: AlertSwitches,
+        val history: ResetHistories,
+        val environment: Environment,
+        val bursts: List<ResetBurst>,
+    )
 
     private data class Environment(
         val isDemo: Boolean,
