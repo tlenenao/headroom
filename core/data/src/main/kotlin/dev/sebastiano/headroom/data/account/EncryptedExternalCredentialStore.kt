@@ -74,6 +74,19 @@ public class EncryptedExternalCredentialStore(
         true
     }
 
+    override suspend fun deleteIfPresent(providerId: ProviderId, accountId: String): Boolean =
+        mutex.withLock {
+            val key = key(providerId, accountId)
+            if (!prefs.contains(key)) return@withLock false
+            // Account removal is an explicit, identity-scoped operation. It can purge an
+            // unreadable payload because no credential contents are needed to identify it.
+            // Keep the revision counter so a later re-add never reuses an old revision.
+            if (!prefs.edit().remove(key).commit()) {
+                throw IOException("Could not delete the external credential")
+            }
+            true
+        }
+
     private fun read(key: String): ExternalStoredCredential? {
         val stored = prefs.getString(key, null) ?: return null
         val plain =

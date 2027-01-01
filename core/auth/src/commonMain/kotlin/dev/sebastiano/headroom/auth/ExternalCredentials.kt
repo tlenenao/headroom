@@ -55,6 +55,15 @@ public interface ExternalCredentialStore {
         accountId: String,
         expectedRevision: Long,
     ): Boolean
+
+    /**
+     * Permanently removes any stored entry for an explicitly deleted account.
+     * Implementations with unreadable payloads may override this to purge them safely.
+     */
+    public suspend fun deleteIfPresent(providerId: ProviderId, accountId: String): Boolean {
+        val credential = load(providerId, accountId) ?: return false
+        return delete(providerId, accountId, credential.revision)
+    }
 }
 
 /** In-memory implementation for tests and ephemeral runtimes. */

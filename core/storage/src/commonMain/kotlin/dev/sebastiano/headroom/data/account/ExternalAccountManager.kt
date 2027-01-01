@@ -85,6 +85,10 @@ public class ExternalAccountManager(
                 check(store.delete(account.providerId, accountId, credential.revision)) {
                     "External credentials changed while removing account $accountId"
                 }
+            } else {
+                // A null read can mean either absence or an unreadable encrypted payload.
+                // Ask the store to perform an identity-scoped purge before dropping metadata.
+                store.deleteIfPresent(account.providerId, accountId)
             }
         }
         accounts.removeAccount(accountId)

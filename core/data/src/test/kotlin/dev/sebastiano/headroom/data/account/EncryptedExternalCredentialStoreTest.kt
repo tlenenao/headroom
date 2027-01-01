@@ -77,6 +77,24 @@ class EncryptedExternalCredentialStoreTest {
     }
 
     @Test
+    fun `delete if present purges unreadable payload and preserves revision counter`() = runTest {
+        val prefs = context.getSharedPreferences("external_store_purge_test", Context.MODE_PRIVATE)
+        val store = EncryptedExternalCredentialStore(context, XorCipher, prefs)
+        val saved = store.save(credential(), expectedRevision = null)!!
+        val credentialKey = prefs.all.keys.single { it.startsWith("external:") }
+        val revisionKey = prefs.all.keys.single { it.startsWith("revision:external:") }
+
+        prefs.edit().putString(credentialKey, "corrupt").commit()
+        assertNull(store.load(saved.providerId, saved.accountId))
+
+        assertEquals(true, store.deleteIfPresent(saved.providerId, saved.accountId))
+        assertFalse(prefs.contains(credentialKey))
+        assertEquals(saved.revision, prefs.getLong(revisionKey, 0L))
+        assertEquals(false, store.deleteIfPresent(saved.providerId, saved.accountId))
+        assertEquals(2L, store.save(credential(), expectedRevision = null)!!.revision)
+    }
+
+    @Test
     fun `revision keeps increasing after deletion`() = runTest {
         val store = EncryptedExternalCredentialStore(
             context, XorCipher,
