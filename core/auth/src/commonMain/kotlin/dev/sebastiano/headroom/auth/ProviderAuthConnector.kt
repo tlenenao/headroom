@@ -106,7 +106,16 @@ public class ProviderAuthConnector(
         val credential =
             store.loadForSure(namespace.storageId(parentAccountId))
                 ?: namespace.legacyStorageId(parentAccountId)?.let { store.loadForSure(it) }
-        return credential?.also(::requireOwnedCredential)
+        return credential?.also {
+            requireOwnedCredential(it)
+            val allowedIds = setOfNotNull(
+                namespace.storageId(parentAccountId),
+                namespace.legacyStorageId(parentAccountId),
+            )
+            require(it.accountId in allowedIds) {
+                "Linked credential is not owned by parent account $parentAccountId"
+            }
+        }
     }
 
     /** Validates and refreshes one linked credential without touching its parent or siblings. */
