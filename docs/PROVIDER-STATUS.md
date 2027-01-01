@@ -11,7 +11,7 @@ Les nombres de tests sont les `@Test` du fichier de tests de quota ; leur résul
 | Meta Muse (muse.ai, consumer) | WebView isolée / cookie manuel | Server action `fetchSubscriptionAction` découverte dans les scripts Next.js | Offre, % hebdo, réinitialisation, solde top-up | Oui (profil WebView par compte) | 7 | Fixtures | Fragile : interface web interne | Intégré Android, validation réelle restante | antérieur | Action ID et payload peuvent changer ; aucun compte réel validé |
 | Muse Code (hors périmètre grand public) | Device code | `api.meta.ai/muse-code/key` | Fenêtres | Oui | 8 | Fixture | Voir PROVIDER-MUSE.md | Implémenté | antérieur | `subs_usage` signalé absent |
 | Gemini | | | | | | Non testée | | À étudier | | |
-| Mistral Le Chat | | | | | | Non testée | | À étudier | | |
+| Mistral Vibe (Vibe Code) | OAuth/jeton Mistral (à raccorder) | `/v1/billing/subscription` et `/v1/billing/budget` du client officiel | Budget mensuel Vibe + fenêtre hebdo si fournie | Runtime externe prévu, authentification non intégrée | 5 | Fixtures ajoutées, non exécutées ici | Endpoints et schéma présents dans le client officiel Mistral Vibe ; budget peut répondre 403 selon permissions | Lecteur implémenté, auth/runtime à raccorder | en cours | Ne mesure pas le chat Le Chat ni le budget API Studio ; `/budget` peut exiger `see_org_inference_usage` |
 | Kimi Membership / Kimi Code (pool mensuel partagé) | OAuth Kimi Code | `api.kimi.com/coding/v1/usages` | Pool mensuel membership, fenêtre 5 h Code si renvoyée, bonus quota | Oui (compte Kimi Code) | tests Kimi existants | Fixtures | Endpoint coding officiel ; pool mensuel partagé documenté par Kimi | Partiel : mesure le pool membership via Code, pas l'app web seule | en cours | Go n'inclut pas Kimi Code ; auth consumer web séparée absente |
 | Perplexity | | | | | | Non testée | | À étudier | | |
 | Perplexity Computer (usage Computer, pas le chat Pro/Max) | OAuth 2.1 PKCE, scope `asi:query` (à intégrer) | MCP officiel `https://www.perplexity.ai/rest/computer/mcp`, outil `usage_get` | Inclus, crédits, siège et pool partagé | Non (auth DCR/PKCE à intégrer) | 5 | Fixtures ajoutées, non exécutées ici | MCP officiel, schéma documenté | Lecteur implémenté, runtime non activé | `b5f8b8e` | Ne mesure pas les quotas du chat Perplexity Pro/Max |
@@ -30,6 +30,6 @@ Les nombres de tests sont les `@Test` du fichier de tests de quota ; leur résul
 
 Liens de référence :
 - Perplexity Computer MCP : https://www.perplexity.ai/rest/computer/mcp (documentation : https://perplexity.mintlify.app/docs/getting-started/integrations/computer-mcp-server)
-- Mistral Vibe et limites : https://docs.mistral.ai/admin/billing-usage/usage-limits et https://docs.mistral.ai/vibe/code/cli/api-keys-profiles
+- Mistral Vibe : https://github.com/mistralai/mistral-vibe/blob/main/vibe/app_server/_billing.py et https://github.com/mistralai/mistral-vibe/blob/main/vibe/cli-rust/src/usage_app.rs
 - Kimi Membership / Kimi Code : https://www.kimi.com/en/help/membership/membership-overview et https://www.kimi.com/en/help/kimi-code/benefits
 - Gemini : https://gemini.google/gp/subscriptions/
