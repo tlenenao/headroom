@@ -135,14 +135,50 @@ public class ProviderRuntimeRegistry(
      * registration rolls back the quota registration created by this call.
      */
     public fun register(auth: ProviderAuthConnector, quotaFetcher: QuotaFetcher) {
-        require(auth.provider == quotaFetcher.provider) {
-            "Authentication and quota connectors must target the same provider"
+        registerAll(listOf(auth to quotaFetcher))
+    }
+
+    /**
+     * Installs a complete set of provider runtimes after validating the entire batch.
+     *
+     * Validation is deliberately performed before either registry is mutated, so duplicate
+     * providers, mismatched auth/quota pairs, and collisions with existing registrations cannot
+     * leave a partially installed batch. If an unexpected registration failure occurs, only
+     * entries installed by this invocation are rolled back.
+     */
+    public fun registerAll(connectors: List<Pair<ProviderAuthConnector, QuotaFetcher>>) {
+        if (connectors.isEmpty()) return
+
+        val ids = connectors.map { (auth, quota) ->
+            require(auth.provider == quota.provider) {
+                "Authentication and quota connectors must target the same provider"
+            }
+            auth.provider.id
         }
-        quotaFetchers.register(quotaFetcher)
+        require(ids.distinct().size == ids.size) {
+            "A provider runtime may appear only once in a registration batch"
+        }
+        ids.forEach { id ->
+            require(authentication.getById(id) == null) {
+                "An authentication connector is already registered for $id"
+            }
+            require(quotas.getById(id) == null) {
+                "A quota connector is already registered for $id"
+            }
+        }
+
+        val installedQuotaIds = mutableListOf<String>()
+        val installedAuthIds = mutableListOf<String>()
         try {
-            authentication.register(auth)
+            connectors.forEach { (auth, quota) ->
+                quotaFetchers.register(quota)
+                installedQuotaIds += auth.provider.id
+                authentication.register(auth)
+                installedAuthIds += auth.provider.id
+            }
         } catch (failure: Throwable) {
-            quotaFetchers.unregister(auth.provider.id)
+            installedAuthIds.asReversed().forEach(authentication::unregister)
+            installedQuotaIds.asReversed().forEach(quotaFetchers::unregister)
             throw failure
         }
     }
