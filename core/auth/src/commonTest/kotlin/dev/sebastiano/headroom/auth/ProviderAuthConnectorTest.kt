@@ -161,4 +161,23 @@ class ProviderAuthConnectorTest {
         }
         assertEquals(connector, registry.getById("muse-web"))
     }
+    @Test
+    fun `linked credential cannot claim a different parent account`() = runTest {
+        val store = InMemoryTokenStore()
+        val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), store)
+        val namespace = LinkedCredentialNamespace("browser-session") { "$it#legacy-browser" }
+        val forged = TokenSet(
+            Provider.MuseWeb,
+            CredentialKind.WebSession,
+            "sibling-cookie",
+            null,
+            null,
+        ).toCredential(namespace.storageId("parent-a")).copy(accountId = namespace.storageId("parent-b"))
+        store.save(forged, expectedRevision = null)
+
+        assertFailsWith<IllegalArgumentException> {
+            connector.restoreLinked("parent-a", namespace)
+        }
+    }
+
 }
