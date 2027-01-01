@@ -18,6 +18,8 @@ class ExternalCredentialCodecTest {
             providerAccountId = "remote-account",
             idToken = "identity-secret",
             baseUrl = "https://api.example.test",
+            oauthClientId = "registered-client",
+            oauthTokenEndpoint = "https://auth.example.test/token",
             revision = 7,
         )
         val encoded = ExternalCredentialCodec.encode(credential)

@@ -175,6 +175,53 @@ public class McpOAuthAuthorization internal constructor(
             accessToken = accessToken,
             refreshToken = response.string("refresh_token"),
             expiresAt = expiresAt,
+            oauthClientId = clientId,
+            oauthTokenEndpoint = tokenEndpoint,
+        )
+    }
+}
+
+/**
+ * Refreshes a dynamically registered public MCP OAuth client. The client identity and token
+ * endpoint are persisted with the encrypted credential because a new registration would invalidate
+ * or orphan the existing refresh token.
+ */
+public class McpOAuthTokenRefresher(
+    private val http: AuthHttpClient,
+    private val resource: String = "https://www.perplexity.ai/rest/computer/mcp",
+    private val now: () -> kotlin.time.Instant = { Clock.System.now() },
+) : ExternalCredentialRefresher {
+    override suspend fun refresh(credential: ExternalStoredCredential): ExternalStoredCredential {
+        val refreshToken = credential.refreshToken
+            ?: throw AuthException.SignInExpired(credential.accountId)
+        val clientId = credential.oauthClientId
+            ?: throw AuthException.InvalidResponse("Saved MCP OAuth credential has no client id")
+        val tokenEndpoint = credential.oauthTokenEndpoint
+            ?: throw AuthException.InvalidResponse("Saved MCP OAuth credential has no token endpoint")
+        val parsed = WebUri.parseOrNull(tokenEndpoint)
+        if (parsed?.scheme != "https" || parsed.host.isNullOrBlank()) {
+            throw AuthException.InvalidResponse("Saved MCP OAuth token endpoint must use HTTPS")
+        }
+        val response = http.postForm(
+            tokenEndpoint,
+            listOf(
+                "grant_type" to "refresh_token",
+                "client_id" to clientId,
+                "refresh_token" to refreshToken,
+                "resource" to resource,
+            ),
+        ).successJson("OAuth token refresh")
+        val accessToken = response.requireString("access_token", "OAuth token refresh")
+        val tokenType = response.string("token_type")
+        if (tokenType != null && !tokenType.equals("Bearer", ignoreCase = true)) {
+            throw AuthException.InvalidResponse("OAuth refresh response is not a Bearer token")
+        }
+        val expiresAt = response.long("expires_in")?.takeIf { it > 0 }
+            ?.let { now() + it.seconds }
+        return credential.copy(
+            accessToken = accessToken,
+            refreshToken = response.string("refresh_token") ?: refreshToken,
+            expiresAt = expiresAt,
         )
     }
 }

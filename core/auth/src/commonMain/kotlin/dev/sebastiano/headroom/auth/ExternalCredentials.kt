@@ -20,6 +20,9 @@ public data class ExternalStoredCredential(
     val providerAccountId: String? = null,
     val idToken: String? = null,
     val baseUrl: String? = null,
+    /** Public OAuth client identity and endpoint required to refresh dynamically registered clients. */
+    val oauthClientId: String? = null,
+    val oauthTokenEndpoint: String? = null,
     val revision: Long = 0,
 ) {
     init {

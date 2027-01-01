@@ -62,6 +62,8 @@ class McpOAuthClientTest {
         assertEquals("access", credential.accessToken)
         assertEquals("refresh", credential.refreshToken)
         assertEquals("local-account", credential.accountId)
+        assertEquals("headroom-client", credential.oauthClientId)
+        assertEquals("https://auth.example/token", credential.oauthTokenEndpoint)
         assertEquals(4, requests.size)
         assertEquals("https://auth.example/token", requests.last().url)
         assertEquals(true, "code_verifier=" in requests.last().body.orEmpty())
@@ -108,3 +110,4 @@ class McpOAuthClientTest {
         }
     }
 }
+

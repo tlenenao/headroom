@@ -24,6 +24,8 @@ public object ExternalCredentialCodec {
                 providerAccountId = credential.providerAccountId,
                 idToken = credential.idToken,
                 baseUrl = credential.baseUrl,
+                oauthClientId = credential.oauthClientId,
+                oauthTokenEndpoint = credential.oauthTokenEndpoint,
                 revision = credential.revision,
             ),
         )
@@ -50,6 +52,8 @@ public object ExternalCredentialCodec {
                 providerAccountId = value.providerAccountId,
                 idToken = value.idToken,
                 baseUrl = value.baseUrl,
+                oauthClientId = value.oauthClientId,
+                oauthTokenEndpoint = value.oauthTokenEndpoint,
                 revision = value.revision,
             )
         } catch (e: IllegalArgumentException) {
@@ -67,6 +71,8 @@ public object ExternalCredentialCodec {
         val providerAccountId: String? = null,
         val idToken: String? = null,
         val baseUrl: String? = null,
+        val oauthClientId: String? = null,
+        val oauthTokenEndpoint: String? = null,
         val revision: Long = 0,
     )
 }
