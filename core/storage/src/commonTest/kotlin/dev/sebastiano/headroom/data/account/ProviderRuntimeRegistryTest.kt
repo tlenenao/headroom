@@ -7,6 +7,7 @@ import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.CredentialKind
 import dev.sebastiano.headroom.auth.TokenSet
 import dev.sebastiano.headroom.model.Provider
+import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.model.QuotaErrorKind
 import dev.sebastiano.headroom.model.QuotaResult
 import dev.sebastiano.headroom.quota.ProviderAuthenticationMethod
@@ -33,6 +34,17 @@ class ProviderRuntimeRegistryTest {
         assertSame(auth.get(Provider.MuseWeb), registry[Provider.MuseWeb].auth)
         assertSame(auth.get(Provider.Muse), registry.getById("muse")?.auth)
         assertSame(quotas.get(Provider.Grok), registry[Provider.Grok].quotaFetcher)
+    }
+
+    @Test
+    fun `typed provider ids resolve runtime capabilities and descriptors`() {
+        val registry = runtimeRegistry()
+        val id = ProviderId("muse-web")
+
+        assertSame(registry[Provider.MuseWeb].auth, registry.getById(id)?.auth)
+        assertEquals(registry.availability("muse-web"), registry.availability(id))
+        assertEquals(registry.descriptor("muse-web"), registry.descriptor(id))
+        assertEquals(null, registry.getById(ProviderId("not-installed")))
     }
 
     @Test

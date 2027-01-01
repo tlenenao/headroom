@@ -7,6 +7,7 @@ import dev.sebastiano.headroom.auth.TokenSet
 import dev.sebastiano.headroom.auth.LinkedCredentialNamespace
 import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.model.Provider
+import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.quota.ProviderConnectorMetadata
 import dev.sebastiano.headroom.quota.ProviderAuthenticationMethod
 import dev.sebastiano.headroom.quota.ProviderConnectorRegistry
@@ -136,6 +137,13 @@ public class ProviderRuntimeRegistry(
         return ProviderRuntimeConnector(auth, quota.quotaFetcher)
     }
 
+    /** Typed lookup for callers that already hold a validated provider identity. */
+    public fun getById(id: ProviderId): ProviderRuntimeConnector? {
+        val auth = authentication.getById(id.value) ?: return null
+        val quota = quotas.getById(id) ?: return null
+        return ProviderRuntimeConnector(auth, quota.quotaFetcher)
+    }
+
     /**
      * Reports the currently installed capabilities for an id, including unknown ids.
      *
@@ -148,6 +156,10 @@ public class ProviderRuntimeRegistry(
             hasAuthentication = authentication.getById(providerId) != null,
             hasQuota = quotas.getById(providerId) != null,
         )
+
+    /** Typed availability lookup; unknown but valid ids are reported as unavailable. */
+    public fun availability(providerId: ProviderId): ProviderRuntimeAvailability =
+        availability(providerId.value)
 
     /** Returns availability for every id present in either underlying registry. */
     public fun availability(): List<ProviderRuntimeAvailability> {
@@ -353,6 +365,10 @@ public class ProviderRuntimeRegistry(
     public fun unregister(providerId: String): ProviderRuntimeConnector? =
         unregisterAll(listOf(providerId)).single()
 
+    /** Typed removal retains the persisted credential records for later reinstallation. */
+    public fun unregister(providerId: ProviderId): ProviderRuntimeConnector? =
+        unregister(providerId.value)
+
     /**
      * Describes one installed provider without exposing connector instances or credentials.
      *
@@ -366,6 +382,10 @@ public class ProviderRuntimeRegistry(
         val metadata = auth?.toConnectorMetadata() ?: quota!!.metadata
         return ProviderRuntimeDescriptor(metadata, availability(providerId))
     }
+
+    /** Typed descriptor lookup for validated provider identities. */
+    public fun descriptor(providerId: ProviderId): ProviderRuntimeDescriptor? =
+        descriptor(providerId.value)
 
     /** Returns descriptors for all registered ids, including incomplete installations. */
     public fun descriptors(): List<ProviderRuntimeDescriptor> =
