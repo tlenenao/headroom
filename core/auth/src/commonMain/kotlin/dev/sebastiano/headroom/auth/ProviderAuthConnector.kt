@@ -103,16 +103,33 @@ public class ProviderAuthConnector(
         namespace: LinkedCredentialNamespace,
     ): StoredCredential? {
         require(parentAccountId.isNotBlank()) { "A parent account id is required" }
-        val credential =
-            store.loadForSure(namespace.storageId(parentAccountId))
-                ?: namespace.legacyStorageId(parentAccountId)?.let { store.loadForSure(it) }
-        return credential?.also {
+        val canonicalId = namespace.storageId(parentAccountId)
+        val canonical = store.loadForSure(canonicalId)
+        if (canonical != null) {
+            requireOwnedCredential(canonical)
+            require(canonical.accountId == canonicalId) {
+                "Linked credential is not owned by parent account $parentAccountId"
+            }
+            return canonical
+        }
+
+        val legacyId = namespace.legacyStorageId(parentAccountId) ?: return null
+        val legacy = store.loadForSure(legacyId) ?: return null
+        requireOwnedCredential(legacy)
+        require(legacy.accountId == legacyId) {
+            "Legacy linked credential is not owned by parent account $parentAccountId"
+        }
+
+        // Migration competes through CAS with a sign-in writing the canonical key. Only the
+        // successful writer may remove the legacy value; a losing migration reads the winner.
+        val migrated = store.save(legacy.copy(accountId = canonicalId), expectedRevision = null)
+        if (migrated != null) {
+            store.delete(legacyId)
+            return migrated
+        }
+        return store.loadForSure(canonicalId)?.also {
             requireOwnedCredential(it)
-            val allowedIds = setOfNotNull(
-                namespace.storageId(parentAccountId),
-                namespace.legacyStorageId(parentAccountId),
-            )
-            require(it.accountId in allowedIds) {
+            require(it.accountId == canonicalId) {
                 "Linked credential is not owned by parent account $parentAccountId"
             }
         }
