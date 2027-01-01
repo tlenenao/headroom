@@ -105,34 +105,38 @@ public class ProviderRuntimeRegistry(
     authConnectors: ProviderAuthConnectorRegistry,
     quotaFetchers: QuotaFetchers,
 ) {
-    private val byId: Map<String, ProviderRuntimeConnector>
-
     /** The underlying auth registry, shared by sign-in and account session operations. */
     public val authentication: ProviderAuthConnectorRegistry = authConnectors
 
     /** The underlying quota registry, shared by account refresh operations. */
     public val quotas: ProviderConnectorRegistry = quotaFetchers.connectors
 
-    init {
-        val authById = authConnectors.all().associateBy { it.provider.id }
-        val quotaById = quotas.all().associateBy { it.metadata.id }
-        val missingQuota = authById.keys - quotaById.keys
-        val missingAuth = quotaById.keys - authById.keys
-        require(missingQuota.isEmpty() && missingAuth.isEmpty()) {
-            "Provider runtime registry is incomplete; missing quota=$missingQuota, missing auth=$missingAuth"
-        }
-        byId =
-            authById.mapValues { (id, auth) ->
-                val quota = checkNotNull(quotaById[id]) { "Missing quota connector $id" }
-                ProviderRuntimeConnector(auth, quota.quotaFetcher)
-            }
+    /**
+     * Resolves the current registrations on every lookup. Auth and quota connectors may be
+     * registered in either order during application startup; a runtime is exposed only after
+     * both halves exist. Keeping references to the registries (rather than a startup snapshot)
+     * means late provider installation is immediately visible to every consumer of this runtime.
+     */
+    public operator fun get(provider: Provider): ProviderRuntimeConnector {
+        val auth = authentication.get(provider)
+        val quota = quotas.getOrNull(provider)
+            ?: throw NoSuchElementException("No quota connector for ${provider.id}")
+        return ProviderRuntimeConnector(auth, quota.quotaFetcher)
     }
 
-    public operator fun get(provider: Provider): ProviderRuntimeConnector =
-        byId[provider.id]
-            ?: throw NoSuchElementException("No runtime connector for ${provider.id}")
+    public fun getById(id: String): ProviderRuntimeConnector? {
+        val auth = authentication.getById(id) ?: return null
+        val quota = quotas.getById(id) ?: return null
+        return ProviderRuntimeConnector(auth, quota.quotaFetcher)
+    }
 
-    public fun getById(id: String): ProviderRuntimeConnector? = byId[id]
-
-    public fun all(): List<ProviderRuntimeConnector> = byId.values.toList()
+    /** Returns only providers with both operational capabilities currently registered. */
+    public fun all(): List<ProviderRuntimeConnector> {
+        val quotaById = quotas.all().associateBy { it.metadata.id }
+        return authentication.all().mapNotNull { auth ->
+            quotaById[auth.provider.id]?.let { quota ->
+                ProviderRuntimeConnector(auth, quota.quotaFetcher)
+            }
+        }
+    }
 }
