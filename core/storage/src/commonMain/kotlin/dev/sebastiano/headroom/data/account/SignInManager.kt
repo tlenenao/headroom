@@ -253,7 +253,7 @@ public class SignInManager(
                     expectedRevision = canonical?.revision,
                 )
             if (saved != null) {
-                if (legacy != null) store.delete(legacyId!!)
+                if (legacy != null) store.delete(legacyId!!, legacy.revision)
                 return true
             }
         }
