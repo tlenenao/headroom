@@ -21,8 +21,9 @@ public interface QuotaFetcher {
  *
  * @property accessToken The OAuth access token or the API key, sent as a bearer token. See each
  *   fetcher for which token it expects.
- * @property accountId The provider's own account identifier, when the provider needs one (the
- *   ChatGPT account for Codex). Fetchers copy it into `QuotaSnapshot.accountId`.
+ * @property accountId The account identity used to scope the snapshot in Headroom. Fetchers copy it
+ *   into `QuotaSnapshot.accountId`. For built-in connectors this is also the provider account id.
+ * @property providerAccountId The provider-side identity when it differs from Headroom account id.
  * @property baseUrl Replaces the provider's API base URL, for tests and private gateways. Blank
  *   means "use the default".
  * @property idToken The OpenID ID token of the sign-in, when the provider needs one. JetBrains
@@ -43,6 +44,7 @@ public class ProviderCredentials(
     public val refreshToken: String? = null,
     public val zCode: ZCodeSignIn? = null,
     public val cursor: CursorSignIn? = null,
+    public val providerAccountId: String? = null,
 ) {
     override fun equals(other: Any?): Boolean =
         other is ProviderCredentials &&
@@ -52,7 +54,8 @@ public class ProviderCredentials(
             other.idToken == idToken &&
             other.refreshToken == refreshToken &&
             other.zCode == zCode &&
-            other.cursor == cursor
+            other.cursor == cursor &&
+            other.providerAccountId == providerAccountId
 
     override fun hashCode(): Int {
         var result = accessToken.hashCode()
@@ -62,6 +65,7 @@ public class ProviderCredentials(
         result = HASH_MULTIPLIER * result + (refreshToken?.hashCode() ?: 0)
         result = HASH_MULTIPLIER * result + (zCode?.hashCode() ?: 0)
         result = HASH_MULTIPLIER * result + (cursor?.hashCode() ?: 0)
+        result = HASH_MULTIPLIER * result + (providerAccountId?.hashCode() ?: 0)
         return result
     }
 
@@ -69,7 +73,7 @@ public class ProviderCredentials(
     override fun toString(): String =
         "ProviderCredentials(accessToken=<redacted>, accountId=$accountId, baseUrl=$baseUrl, " +
             "idToken=${redacted(idToken)}, refreshToken=${redacted(refreshToken)}, " +
-            "zCode=$zCode, cursor=$cursor)"
+            "zCode=$zCode, cursor=$cursor, providerAccountId=$providerAccountId)"
 
     private fun redacted(token: String?): String = if (token == null) "null" else "<redacted>"
 

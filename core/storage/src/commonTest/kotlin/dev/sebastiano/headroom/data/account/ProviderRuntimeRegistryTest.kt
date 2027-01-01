@@ -19,6 +19,7 @@ import dev.sebastiano.headroom.quota.ProviderAuthenticationMethod
 import dev.sebastiano.headroom.quota.ProviderCredentials
 import dev.sebastiano.headroom.quota.ProviderQuotaFetcher
 import dev.sebastiano.headroom.quota.ProviderQuotaFetcherRegistry
+import dev.sebastiano.headroom.quota.ProviderQuotaSnapshot
 import dev.sebastiano.headroom.quota.ProviderQuotaResult
 import dev.sebastiano.headroom.quota.QuotaFetcher
 import dev.sebastiano.headroom.quota.QuotaFetchers
@@ -460,6 +461,49 @@ class ProviderRuntimeRegistryTest {
         assertEquals(null, connector.restore("account-one"))
         assertEquals("cookie-account-two", connector.restore("account-two")?.accessToken)
     }
+    @Test
+    fun `external runtime keeps local account identity separate from provider identity`() = runTest {
+        val providerId = ProviderId("perplexity-computer")
+        val store = InMemoryExternalCredentialStore()
+        val auth = ExternalProviderAuthConnector(
+            providerId = providerId,
+            store = store,
+            authenticator = ExternalProviderAuthenticator { accountId ->
+                ExternalStoredCredential(
+                    providerId = providerId,
+                    accountId = accountId,
+                    accessToken = "oauth-access-token",
+                    providerAccountId = "perplexity-user-42",
+                )
+            },
+        )
+        var received: ProviderCredentials? = null
+        val fetcher = object : ProviderQuotaFetcher {
+            override val providerId: ProviderId = providerId
+
+            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult {
+                received = credentials
+                return ProviderQuotaResult.Success(
+                    ProviderQuotaSnapshot(
+                        providerId = providerId,
+                        accountId = credentials.accountId.orEmpty(),
+                        planLabel = null,
+                        windows = emptyList(),
+                        fetchedAt = kotlin.time.Instant.fromEpochMilliseconds(0),
+                    ),
+                )
+            }
+        }
+        val runtime = ExternalProviderRuntimeConnector(auth, fetcher)
+
+        runtime.signIn("headroom-local-account")
+        val result = runtime.fetchQuota("headroom-local-account")
+
+        assertEquals("headroom-local-account", received?.accountId)
+        assertEquals("perplexity-user-42", received?.providerAccountId)
+        assertEquals("headroom-local-account", (result as ProviderQuotaResult.Success).snapshot.accountId)
+    }
+
     private fun runtimeRegistry(): ProviderRuntimeRegistry =
         ProviderRuntimeRegistry(
             AuthMethods(http = { error("No network expected") })

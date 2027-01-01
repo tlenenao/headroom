@@ -103,10 +103,11 @@ public class ExternalProviderRuntimeConnector internal constructor(
         val credential = auth.validate(accountId)
         val credentials = ProviderCredentials(
             accessToken = credential.accessToken,
-            accountId = credential.providerAccountId,
+            accountId = accountId,
             baseUrl = credential.baseUrl,
             idToken = credential.idToken,
             refreshToken = credential.refreshToken,
+            providerAccountId = credential.providerAccountId,
         )
         val result = quotaFetcher.fetch(credentials)
         if (result is ProviderQuotaResult.Success) {
