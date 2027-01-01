@@ -103,7 +103,7 @@ public class ProviderRuntimeConnector internal constructor(
  */
 public class ProviderRuntimeRegistry(
     authConnectors: ProviderAuthConnectorRegistry,
-    private val quotaFetchers: QuotaFetchers,
+    quotaFetchers: QuotaFetchers,
 ) {
     /** The underlying auth registry, shared by sign-in and account session operations. */
     public val authentication: ProviderAuthConnectorRegistry = authConnectors
@@ -128,6 +128,31 @@ public class ProviderRuntimeRegistry(
         val auth = authentication.getById(id) ?: return null
         val quota = quotas.getById(id) ?: return null
         return ProviderRuntimeConnector(auth, quota.quotaFetcher)
+    }
+
+    /**
+     * Installs both halves of a provider as one runtime operation. A failed authentication
+     * registration rolls back the quota registration created by this call.
+     */
+    public fun register(auth: ProviderAuthConnector, quotaFetcher: QuotaFetcher) {
+        require(auth.provider == quotaFetcher.provider) {
+            "Authentication and quota connectors must target the same provider"
+        }
+        quotaFetchers.register(quotaFetcher)
+        try {
+            authentication.register(auth)
+        } catch (failure: Throwable) {
+            quotaFetchers.unregister(auth.provider.id)
+            throw failure
+        }
+    }
+
+    /** Removes both runtime capabilities while retaining persisted account credentials. */
+    public fun unregister(providerId: String): ProviderRuntimeConnector? {
+        val existing = getById(providerId)
+        authentication.unregister(providerId)
+        quotaFetchers.unregister(providerId)
+        return existing
     }
 
     /** Returns only providers with both operational capabilities currently registered. */
