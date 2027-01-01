@@ -17,6 +17,7 @@ import dev.sebastiano.headroom.data.account.SharedPreferencesSignInAlertLedger
 import dev.sebastiano.headroom.data.account.SignInAlertingRepository
 import dev.sebastiano.headroom.data.account.SignInAlerts
 import dev.sebastiano.headroom.data.account.SignInManager
+import dev.sebastiano.headroom.data.account.ProviderRuntimeRegistry
 import dev.sebastiano.headroom.data.account.SignInNotifier
 import dev.sebastiano.headroom.data.account.SyncedResetProvider
 import dev.sebastiano.headroom.data.account.TinkCredentialCipher
@@ -120,6 +121,13 @@ public class DataGraph(
     public val providerAuthConnectors: ProviderAuthConnectorRegistry =
         authMethods.connectorRegistry(tokenStore, credentialProvider)
 
+    /**
+     * The unified runtime registry: every advertised provider has both its real sign-in/session
+     * connector and its real quota fetcher. Both operations still use their existing implementations.
+     */
+    public val providerRuntime: ProviderRuntimeRegistry =
+        ProviderRuntimeRegistry(providerAuthConnectors, quotaFetchers)
+
     private val storage = openHeadroomStorage(appContext, scope)
 
     /** The user's hub. While there is one, it has the accounts, and the app's own ones wait. */
@@ -127,7 +135,7 @@ public class DataGraph(
         AppHub(appContext, credentialCipher, hubConnector, isVisible, scope + hubContext)
 
     private val accountFetcher =
-        AccountQuotaFetcher(credentialProvider, quotaFetchers, resetClients)
+        AccountQuotaFetcher(credentialProvider, providerRuntime.quotas.let { quotaFetchers }, resetClients)
 
     /** The user's app settings: used or left, and how often to sync in the background. */
     public val settings: SettingsRepository = HubOrOwnSettings(storage.settings, hub.link.live)
@@ -197,7 +205,7 @@ public class DataGraph(
             store = tokenStore,
             accounts = SignInAlertingRepository(roomRepository, signInAlerts),
             fetchers = quotaFetchers,
-            authConnectors = providerAuthConnectors,
+            authConnectors = providerRuntime.authentication,
             onSignedIn = restoreCredentials::createRestoreCredential,
             onAllSignedOut = restoreCredentials::clearRestoreCredential,
         )
