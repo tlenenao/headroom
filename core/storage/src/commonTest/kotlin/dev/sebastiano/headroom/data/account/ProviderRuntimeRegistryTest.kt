@@ -2,6 +2,8 @@ package dev.sebastiano.headroom.data.account
 
 import dev.sebastiano.headroom.auth.AuthMethods
 import dev.sebastiano.headroom.auth.InMemoryTokenStore
+import dev.sebastiano.headroom.auth.ProviderAuthConnector
+import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.model.Provider
 import dev.sebastiano.headroom.model.QuotaErrorKind
 import dev.sebastiano.headroom.model.QuotaResult
@@ -59,14 +61,15 @@ class ProviderRuntimeRegistryTest {
 
     @Test
     fun `runtime registry rejects quota connector without matching authentication connector`() {
-        val auth = AuthMethods(http = { error("No network expected") })
-            .connectorRegistry(InMemoryTokenStore())
-        val quotas = QuotaFetchers(Provider.entries.map(::NoOpFetcher) + NoOpFetcher(Provider.MuseWeb).let {
-            // Duplicate provider registration is rejected by QuotaFetchers before composition.
-            it
-        })
+        val methods = AuthMethods(http = { error("No network expected") })
+        val store = InMemoryTokenStore()
+        val auth =
+            ProviderAuthConnectorRegistry(
+                Provider.entries.dropLast(1).map { ProviderAuthConnector(it, methods, store) },
+            )
+        val quotas = QuotaFetchers(Provider.entries.map(::NoOpFetcher))
 
-        assertNotNull(auth.getById("muse-web"))
+        assertNotNull(quotas.getOrNull(Provider.MuseWeb))
         assertFailsWith<IllegalArgumentException> { ProviderRuntimeRegistry(auth, quotas) }
     }
 
