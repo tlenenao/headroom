@@ -137,8 +137,21 @@ public class ProviderAuthConnector(
         require(parentAccountId.isNotBlank()) { "A parent account id is required" }
         val canonicalId = namespace.storageId(parentAccountId)
         val legacyId = namespace.legacyStorageId(parentAccountId)
-        store.load(canonicalId)?.also(::requireOwnedCredential)
-        if (legacyId != null) store.load(legacyId)?.also(::requireOwnedCredential)
+        val allowedIds = setOfNotNull(canonicalId, legacyId)
+        store.load(canonicalId)?.also {
+            requireOwnedCredential(it)
+            require(it.accountId in allowedIds) {
+                "Linked credential is not owned by parent account $parentAccountId"
+            }
+        }
+        if (legacyId != null) {
+            store.load(legacyId)?.also {
+                requireOwnedCredential(it)
+                require(it.accountId in allowedIds) {
+                    "Linked credential is not owned by parent account $parentAccountId"
+                }
+            }
+        }
         store.delete(canonicalId)
         if (legacyId != null) store.delete(legacyId)
     }
