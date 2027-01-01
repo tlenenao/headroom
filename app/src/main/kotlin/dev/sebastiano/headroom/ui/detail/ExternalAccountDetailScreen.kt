@@ -61,7 +61,7 @@ fun ExternalAccountDetailScreen(
             text = { Text("This removes the locally stored sign-in and quota history for this account. It does not revoke the provider's remote session.") },
             confirmButton = {
                 TextButton(
-                    enabled = !isWorking && account.account.isEnabled,
+                    enabled = !isWorking,
                     onClick = {
                         removeConfirmation = false
                         busy = true
@@ -156,7 +156,7 @@ fun ExternalAccountDetailScreen(
             )
             if (account.lastError == QuotaErrorKind.Auth) {
                 TextButton(
-                    enabled = !isWorking,
+                    enabled = !isWorking && account.account.isEnabled,
                     onClick = {
                         busy = true
                         actionError = null
