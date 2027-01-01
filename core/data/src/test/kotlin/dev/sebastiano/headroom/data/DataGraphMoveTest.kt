@@ -127,6 +127,13 @@ class DataGraphMoveTest {
         assertEquals(true, availability.isReady)
         assertEquals(true, availability.hasAuthentication)
         assertEquals(true, availability.hasQuota)
+        val descriptor = graph.providerRuntimeDescriptor(Provider.Claude.id)
+        assertEquals(Provider.Claude.id, descriptor?.metadata?.id)
+        assertEquals(Provider.Claude.displayName, descriptor?.metadata?.displayName)
+        assertEquals(true, descriptor?.availability?.isReady)
+        assertEquals(1, graph.providerRuntimeDescriptors().count {
+            it.metadata.id == Provider.Claude.id
+        })
         assertEquals(
             credential?.accessToken,
             graph.providerRuntime[Provider.Claude].restore("reinstalled-account")?.accessToken,
