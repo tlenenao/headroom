@@ -205,7 +205,7 @@ public class DataGraph(
             store = tokenStore,
             accounts = SignInAlertingRepository(roomRepository, signInAlerts),
             fetchers = quotaFetchers,
-            authConnectors = providerRuntime.authentication,
+            runtimeConnectors = providerRuntime,
             onSignedIn = restoreCredentials::createRestoreCredential,
             onAllSignedOut = restoreCredentials::clearRestoreCredential,
         )
