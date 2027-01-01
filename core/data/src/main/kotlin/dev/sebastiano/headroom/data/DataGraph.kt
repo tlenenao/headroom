@@ -14,7 +14,6 @@ import dev.sebastiano.headroom.auth.ExternalCredentialProvider
 import dev.sebastiano.headroom.auth.ExternalCredentialRefresher
 import dev.sebastiano.headroom.auth.KtorAuthHttpClient
 import dev.sebastiano.headroom.auth.McpOAuthTokenRefresher
-import dev.sebastiano.headroom.auth.ExternalProviderAuthenticator
 import dev.sebastiano.headroom.quota.KtorQuotaHttpClient
 import dev.sebastiano.headroom.quota.PerplexityComputerQuotaFetcher
 import dev.sebastiano.headroom.auth.ProviderAuthConnector
