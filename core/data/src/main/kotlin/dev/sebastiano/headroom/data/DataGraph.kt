@@ -443,7 +443,7 @@ public class DataGraph(
                 .collect { SyncWorker.schedule(appContext, it) }
         }
         scope.launch {
-            combine(repository.accounts, storage.alertChanges) { _, _ -> Unit }
+            combine(repository.accounts, externalAccountStates, storage.alertChanges) { _, _, _ -> Unit }
                 .debounce(RESCHEDULE_DEBOUNCE_MS)
                 .collect { rescheduleResetAlarms() }
         }
@@ -503,6 +503,7 @@ public class DataGraph(
 
     public suspend fun rescheduleResetAlarms() {
         val accounts = repository.current()
+        val externalAccounts = externalAccountStates.value
         val enabled =
             accounts
                 .flatMap { state ->
@@ -516,7 +517,11 @@ public class DataGraph(
             ResetAlarmPlanner.plan(accounts, clock()) { accountId, window ->
                 enabled[accountId to window.id] == true
             }
-        scheduler.replaceAll(clock(), alarms)
+        val externalAlarms =
+            ResetAlarmPlanner.plan(externalAccounts, clock()) { accountId, window ->
+                alertPreferences.isEnabled(accountId, window).first()
+            }
+        scheduler.replaceAll(clock(), alarms + externalAlarms)
     }
 
     /** Plans the reminder that a reset expires soon again, for example after a reboot. */

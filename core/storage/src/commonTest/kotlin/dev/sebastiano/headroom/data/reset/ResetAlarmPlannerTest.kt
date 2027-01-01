@@ -1,6 +1,10 @@
 package dev.sebastiano.headroom.data.reset
 
 import dev.sebastiano.headroom.model.DemoData
+import dev.sebastiano.headroom.model.ExternalAccount
+import dev.sebastiano.headroom.model.ExternalAccountState
+import dev.sebastiano.headroom.model.ExternalQuotaSnapshot
+import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.model.QuotaErrorKind
 import dev.sebastiano.headroom.model.QuotaWindow
 import dev.sebastiano.headroom.model.WindowKind
@@ -110,4 +114,51 @@ class ResetAlarmPlannerTest {
         val alarms = ResetAlarmPlanner.plan(accounts, resetsAt + 30.seconds, isEnabled = defaults)
         assertEquals(false, alarms.any { it.accountId == "demo-grok" })
     }
+
+    @Test
+    fun `external providers use the same alert policy without enum conversion`() {
+        val providerId = ProviderId("community-provider")
+        val reset = now + 2.days
+        val window = QuotaWindow(
+            id = "weekly",
+            label = "Weekly",
+            kind = WindowKind.Weekly,
+            usedPercent = 62.0,
+            resetsAt = reset,
+            length = 7.days,
+        )
+        val external = ExternalAccountState(
+            account = ExternalAccount("external-1", providerId, "person@example.test"),
+            snapshot = ExternalQuotaSnapshot(providerId, "external-1", "Community", listOf(window), now),
+            lastError = null,
+        )
+
+        val alarms = ResetAlarmPlanner.plan(listOf(external), now) { _, _ -> true }
+
+        assertEquals(1, alarms.size)
+        assertEquals("external-1", alarms.single().accountId)
+        assertEquals(reset + 10.seconds, alarms.single().triggerAt)
+        assertEquals(62.0, alarms.single().usedBefore)
+    }
+
+    @Test
+    fun `disabled or auth-expired external accounts do not schedule alerts`() {
+        val providerId = ProviderId("community-provider")
+        val window = QuotaWindow("weekly", "Weekly", WindowKind.Weekly, 20.0, now + 2.days, 7.days)
+        val snapshot = ExternalQuotaSnapshot(providerId, "external-1", null, listOf(window), now)
+        val disabled = ExternalAccountState(
+            ExternalAccount("external-1", providerId, "account", isEnabled = false),
+            snapshot,
+            null,
+        )
+        val expired = ExternalAccountState(
+            ExternalAccount("external-1", providerId, "account"),
+            snapshot,
+            QuotaErrorKind.Auth,
+        )
+
+        assertEquals(emptyList(), ResetAlarmPlanner.plan(listOf(disabled), now) { _, _ -> true })
+        assertEquals(emptyList(), ResetAlarmPlanner.plan(listOf(expired), now) { _, _ -> true })
+    }
+
 }
