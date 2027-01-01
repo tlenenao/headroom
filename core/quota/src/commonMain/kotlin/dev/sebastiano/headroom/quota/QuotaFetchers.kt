@@ -15,6 +15,17 @@ public class QuotaFetchers(fetchers: List<QuotaFetcher>) {
     public fun getOrNull(provider: Provider): QuotaFetcher? =
         connectors.getOrNull(provider)?.quotaFetcher
 
+    /**
+     * Resolves a quota fetcher from its persisted provider id without requiring callers to
+     * convert that id through the built-in [Provider] enum.
+     *
+     * This is the stable-id lookup path used by account and connector orchestration. It does not
+     * make the current fetcher contract open-ended: a fetcher still declares a built-in Provider
+     * until quota results and persisted account models are migrated to arbitrary provider ids.
+     */
+    public fun getById(providerId: String): QuotaFetcher? =
+        connectors.getById(providerId)?.quotaFetcher
+
     /** Installs a production quota fetcher without rebuilding the registry. */
     public fun register(fetcher: QuotaFetcher) {
         connectors.register(QuotaProviderConnector(fetcher.provider, fetcher))

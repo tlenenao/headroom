@@ -40,6 +40,8 @@ class QuotaFetchersTest {
         val fetchers = QuotaFetchers(listOf(claude))
 
         assertSame(claude, fetchers[Provider.Claude])
+        assertSame(claude, fetchers.getById("claude"))
+        assertEquals(null, fetchers.getById("not-installed"))
         assertEquals(null, fetchers.getOrNull(Provider.Codex))
     }
 
