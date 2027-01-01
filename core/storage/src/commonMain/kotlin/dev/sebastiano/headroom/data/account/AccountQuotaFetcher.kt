@@ -188,8 +188,16 @@ public class AccountQuotaFetcher(
         }
     }
 
-    private suspend fun validCredential(account: Account): StoredCredential =
-        credentials.validCredential(account.id)
+    private suspend fun validCredential(account: Account): StoredCredential {
+        val credential = credentials.validCredential(account.id)
+        if (credential.provider != account.provider) {
+            throw AuthException.SignInFailed(
+                "The saved sign-in for account ${account.id} belongs to ${credential.provider.id}, " +
+                    "not ${account.provider.id}",
+            )
+        }
+        return credential
+    }
 
     private fun StoredCredential.toProviderCredentials(
         zCode: ZCodeSignIn?,

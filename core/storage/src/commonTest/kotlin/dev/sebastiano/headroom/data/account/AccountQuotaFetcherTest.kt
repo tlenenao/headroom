@@ -170,6 +170,17 @@ class AccountQuotaFetcherTest {
     }
 
     @Test
+    fun `a credential stored under another provider account is never sent to a fetcher`() = runTest {
+        val grok = RecordingFetcher(Provider.Grok)
+        saveCredential("shared-id", Provider.Claude)
+
+        val result = fetcherFor(grok).fetch(Account("shared-id", Provider.Grok, "sam"))
+
+        assertEquals(QuotaErrorKind.Auth, assertIs<QuotaResult.Failure>(result).kind)
+        assertEquals(emptyList(), grok.seen)
+    }
+
+    @Test
     fun `a rejected refresh is an auth failure and a network error stays a network failure`() =
         runTest {
             saveCredential(
