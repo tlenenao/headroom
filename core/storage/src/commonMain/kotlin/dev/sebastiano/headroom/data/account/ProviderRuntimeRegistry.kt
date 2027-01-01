@@ -103,7 +103,7 @@ public class ProviderRuntimeConnector internal constructor(
  */
 public class ProviderRuntimeRegistry(
     authConnectors: ProviderAuthConnectorRegistry,
-    quotaFetchers: QuotaFetchers,
+    private val quotaFetchers: QuotaFetchers,
 ) {
     /** The underlying auth registry, shared by sign-in and account session operations. */
     public val authentication: ProviderAuthConnectorRegistry = authConnectors

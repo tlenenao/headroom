@@ -15,6 +15,15 @@ public class QuotaFetchers(fetchers: List<QuotaFetcher>) {
     public fun getOrNull(provider: Provider): QuotaFetcher? =
         connectors.getOrNull(provider)?.quotaFetcher
 
+    /** Installs a production quota fetcher without rebuilding the registry. */
+    public fun register(fetcher: QuotaFetcher) {
+        connectors.register(QuotaProviderConnector(fetcher.provider, fetcher))
+    }
+
+    /** Removes a provider's quota registration without affecting stored credentials. */
+    public fun unregister(providerId: String): QuotaFetcher? =
+        connectors.unregister(providerId)?.quotaFetcher
+
     public companion object {
         /**
          * One fetcher per [Provider], all sharing [httpClient] and [clock].
