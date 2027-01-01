@@ -26,6 +26,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 
@@ -315,6 +316,87 @@ class ExternalAccountManagerTest {
 
         assertNull(store.load(providerId, "account-race"))
         assertEquals(emptyList(), accounts.accounts.value)
+    }
+
+
+    @Test
+    fun `late quota success or failure cannot recreate a removed account`() = runTest(UnconfinedTestDispatcher()) {
+        val providerId = ProviderId("community-provider")
+        val store = InMemoryExternalCredentialStore()
+        val fetchStarted = CompletableDeferred<String>()
+        val finishFetch = CompletableDeferred<ProviderQuotaResult>()
+        val auth = ExternalProviderAuthConnector(
+            providerId,
+            store,
+            ExternalProviderAuthenticator { accountId ->
+                ExternalStoredCredential(providerId, accountId, "secret-$accountId")
+            },
+        )
+        val fetcher = object : ProviderQuotaFetcher {
+            override val providerId = providerId
+            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult {
+                fetchStarted.complete(credentials.accountId)
+                return finishFetch.await()
+            }
+        }
+        val runtimes = ProviderRuntimeRegistry(
+            dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry(),
+            QuotaFetchers(emptyList()),
+        )
+        runtimes.registerExternal(auth, fetcher)
+        val accounts = RoomExternalAccountsRepository(db.quotaDao(), db.accountOrderDao(), backgroundScope)
+        val quotas = RoomExternalQuotaRepository(db.quotaDao(), backgroundScope)
+        val manager = ExternalAccountManager(accounts, runtimes, quotas, store)
+        val fetchedAt = Instant.parse("2027-01-01T12:00:00Z")
+
+        manager.signIn(providerId, "late-success")
+        val successfulRefresh = async { manager.refresh("late-success") }
+        assertEquals("late-success", fetchStarted.await())
+        manager.removeAccount("late-success")
+        finishFetch.complete(
+            ProviderQuotaResult.Success(
+                dev.sebastiano.headroom.quota.ProviderQuotaSnapshot(
+                    providerId = providerId,
+                    accountId = "late-success",
+                    planLabel = "Pro",
+                    windows = listOf(
+                        QuotaWindow(
+                            id = "weekly",
+                            label = "Weekly",
+                            kind = WindowKind.Weekly,
+                            usedPercent = 51.0,
+                            resetsAt = fetchedAt.plus(7.days),
+                            length = 7.days,
+                        ),
+                    ),
+                    fetchedAt = fetchedAt,
+                ),
+            ),
+        )
+        successfulRefresh.await()
+        assertEquals(emptyList(), accounts.accounts.value)
+        assertEquals(emptyList(), quotas.history("late-success", "weekly").first())
+
+        // A late failure must also be harmless: recordFailure must not recreate metadata.
+        manager.signIn(providerId, "late-failure")
+        val secondFetchStarted = CompletableDeferred<String>()
+        val secondFinishFetch = CompletableDeferred<ProviderQuotaResult>()
+        val failureFetcher = object : ProviderQuotaFetcher {
+            override val providerId = providerId
+            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult {
+                secondFetchStarted.complete(credentials.accountId)
+                return secondFinishFetch.await()
+            }
+        }
+        runtimes.unregister(providerId)
+        runtimes.registerExternal(auth, failureFetcher)
+        val failedRefresh = async { manager.refresh("late-failure") }
+        assertEquals("late-failure", secondFetchStarted.await())
+        manager.removeAccount("late-failure")
+        secondFinishFetch.complete(ProviderQuotaResult.Failure(QuotaErrorKind.Auth, "expired"))
+        failedRefresh.await()
+        assertEquals(emptyList(), accounts.accounts.value)
+        assertEquals(emptyList(), quotas.history("late-failure", "weekly").first())
     }
 
 
