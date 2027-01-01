@@ -318,7 +318,10 @@ class HeadroomDatabaseMigrationTest {
 
         val db = openCurrent()
         try {
-            val window = db.quotaDao().observeAccounts().first().single().windows.single()
+            val migrated = db.quotaDao().observeAccounts().first().single()
+            assertEquals(true, migrated.account.isEnabled)
+            assertEquals(false, migrated.account.isDefault)
+            val window = migrated.windows.single()
             assertEquals("monthly", window.windowId)
             // The account's own window: it stays the one its headline describes.
             assertEquals(false, window.isSecondary)

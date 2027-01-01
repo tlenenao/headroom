@@ -92,6 +92,7 @@ class RoomQuotaRepositoryTest {
             repo.setDefaultAccount(Provider.Grok, "grok")
             assertEquals("a", repo.selectAccount(Provider.Claude)?.id)
             assertEquals("grok", repo.selectAccount(Provider.Grok)?.id)
+            repo.refresh("b")
             assertNull(repo.selectAccount(Provider.Claude, "b"))
             assertNull(repo.selectAccount(Provider.Grok, "a"))
         }

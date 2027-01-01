@@ -62,6 +62,11 @@ class HubDatabaseFormatTest {
             // Room compares the tables with the code when it opens them.
             val database = HubDatabase.open(folder)
             assertEquals("yes", database.hubDao().value("kept"), "version $version")
+            val migratedAccount = database.quotaDao().accounts().firstOrNull()
+            if (migratedAccount != null) {
+                assertEquals(true, migratedAccount.isEnabled, "version $version")
+                assertEquals(false, migratedAccount.isDefault, "version $version")
+            }
             // A device from before version 2 may still make changes.
             assertEquals(false, database.deviceDao().byId("mac")?.readOnly, "version $version")
             database.close()

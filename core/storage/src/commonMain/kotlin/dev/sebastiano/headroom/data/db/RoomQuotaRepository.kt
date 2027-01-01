@@ -65,7 +65,8 @@ internal class RoomQuotaRepository(
                 fetchedAtEpochMs = null,
                 lastError = null,
                 isEnabled = account.isEnabled,
-                isDefault = account.isDefault,
+                // A new account can become default only through the provider-scoped transaction.
+                isDefault = false,
             ),
         )
     }
