@@ -21,6 +21,12 @@ public interface AccountOrderDao {
     @Query("SELECT * FROM accounts WHERE id = :id")
     public suspend fun account(id: String): AccountEntity?
 
+    @Query("SELECT * FROM accounts WHERE provider = :provider ORDER BY position, rowid")
+    public fun accountsForProvider(provider: String): kotlinx.coroutines.flow.Flow<List<AccountEntity>>
+
+    @Query("SELECT * FROM accounts WHERE provider = :provider ORDER BY isDefault DESC, position, rowid LIMIT 1")
+    public suspend fun preferredAccount(provider: String): AccountEntity?
+
     @Query("SELECT * FROM accounts WHERE provider = :provider AND isEnabled = 1 ORDER BY isDefault DESC, position, rowid LIMIT 1")
     public suspend fun preferredEnabled(provider: String): AccountEntity?
 
