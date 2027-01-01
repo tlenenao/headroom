@@ -19,7 +19,7 @@ class ProviderConnectorRegistryTest {
         registry.register(museCode)
 
         assertSame(museWeb, registry[Provider.MuseWeb])
-        assertSame(museWeb, registry.getById("muse-web"))
+        assertSame(museWeb, registry.getById("muse-web"))\n        assertSame(museWeb, registry.getById(ProviderId("muse-web")))
         assertSame(museCode, registry[Provider.Muse])
         assertEquals(setOf("muse-web", "muse"), registry.all().map { it.metadata.id }.toSet())
     }
@@ -32,7 +32,7 @@ class ProviderConnectorRegistryTest {
         registry.register(museWeb)
         registry.register(museCode)
 
-        assertSame(museWeb, registry.unregister("muse-web"))
+        assertSame(museWeb, registry.unregister(ProviderId("muse-web")))
         assertNull(registry.getOrNull(Provider.MuseWeb))
         assertSame(museCode, registry[Provider.Muse])
         assertNull(registry.unregister("missing"))

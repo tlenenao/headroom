@@ -45,7 +45,7 @@ public interface ProviderConnector {
 
 /** Dynamic registry. Connectors can be installed independently and duplicate identities fail fast. */
 public class ProviderConnectorRegistry(connectors: List<ProviderConnector> = emptyList()) {
-    private val byId = linkedMapOf<String, ProviderConnector>()
+    private val byId = linkedMapOf<ProviderId, ProviderConnector>()
     private val byProvider = linkedMapOf<Provider, ProviderConnector>()
 
     init {
@@ -53,7 +53,7 @@ public class ProviderConnectorRegistry(connectors: List<ProviderConnector> = emp
     }
 
     public fun register(connector: ProviderConnector) {
-        require(connector.metadata.id == connector.provider.id) {
+        require(connector.metadata.providerId == connector.provider.providerId) {
             "Connector id must match the persisted provider id"
         }
         require(connector.quotaFetcher.provider == connector.provider) {
@@ -66,11 +66,11 @@ public class ProviderConnectorRegistry(connectors: List<ProviderConnector> = emp
             "A connector is already registered with id ${connector.metadata.id}"
         }
         byProvider[connector.provider] = connector
-        byId[connector.metadata.id] = connector
+        byId[id] = connector
     }
 
     public fun unregister(id: String): ProviderConnector? {
-        val removed = byId.remove(id) ?: return null
+        val removed = byId.remove(ProviderId(id)) ?: return null
         byProvider.remove(removed.provider)
         return removed
     }
@@ -78,7 +78,7 @@ public class ProviderConnectorRegistry(connectors: List<ProviderConnector> = emp
     public operator fun get(provider: Provider): ProviderConnector =
         byProvider[provider] ?: throw NoSuchElementException("No connector for ${provider.id}")
 
-    public fun getById(id: String): ProviderConnector? = byId[id]
+    public fun getById(id: String): ProviderConnector? = byId[ProviderId(id)]\n\n    /** Typed lookup avoids reparsing an already validated provider identity. */\n    public fun getById(id: ProviderId): ProviderConnector? = byId[id]\n\n    /** Typed removal preserves the String API used by persisted identifiers. */\n    public fun unregister(id: ProviderId): ProviderConnector? {\n        val removed = byId.remove(id) ?: return null\n        byProvider.remove(removed.provider)\n        return removed\n    }
 
     /** Typed stable-id lookup; the String overload remains for persisted-id compatibility. */
     public fun getById(id: ProviderId): ProviderConnector? = byId[id.value]
