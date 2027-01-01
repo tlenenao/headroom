@@ -71,7 +71,7 @@ class LiveApiTest {
             assertEquals("zai", account.provider)
             assertEquals(40.0, account.quota?.windows?.single()?.usedPercent)
             assertEquals(
-                setOf("refresh", "rename", "remove", "signInAgain", "useReset", "linkZCode"),
+                setOf("refresh", "rename", "remove", "changeAccountActivation", "signInAgain", "useReset", "linkZCode"),
                 account.can,
             )
 

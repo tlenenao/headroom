@@ -133,8 +133,13 @@ internal class RoomQuotaRepository(
 
     override suspend fun setAccountEnabled(accountId: String, enabled: Boolean) {
         val job = claimInFlight(accountId, coalesce = false) ?: return
-        try { order.updateEnabled(accountId, enabled) }
-        finally { releaseInFlight(accountId, job, completed = true) }
+        var completed = false
+        try {
+            check(order.updateEnabled(accountId, enabled) == 1) { "Account does not exist: $accountId" }
+            completed = true
+        } finally {
+            releaseInFlight(accountId, job, completed)
+        }
     }
 
     override suspend fun setDefaultAccount(provider: Provider, accountId: String?) {

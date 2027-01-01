@@ -25,7 +25,7 @@ public interface AccountOrderDao {
     public suspend fun preferredEnabled(provider: String): AccountEntity?
 
     @Query("UPDATE accounts SET isEnabled = :enabled WHERE id = :id")
-    public suspend fun updateEnabled(id: String, enabled: Boolean)
+    public suspend fun updateEnabled(id: String, enabled: Boolean): Int
 
     @Query("UPDATE accounts SET isDefault = 0 WHERE provider = :provider")
     public suspend fun clearDefault(provider: String)

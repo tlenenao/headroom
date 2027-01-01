@@ -112,6 +112,7 @@ internal class LiveFeed(
                 LiveCapability.USE_RESET,
                 LiveCapability.ASK_FOR_RESET,
                 LiveCapability.CONFIRM_RESETS,
+                LiveCapability.CHANGE_ACCOUNT_ACTIVATION,
             )
         val hubCapabilities: Set<String> =
             setOf(
