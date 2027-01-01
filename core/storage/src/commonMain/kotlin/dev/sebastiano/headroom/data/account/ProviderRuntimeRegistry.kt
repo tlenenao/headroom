@@ -111,7 +111,19 @@ public data class ProviderRuntimeAvailability(
 }
 
 /**
+ * Public, non-secret description of an installed provider runtime.
+ *
+ * The descriptor is assembled from the registered authentication connector and quota fetcher.
+ * It describes implementation availability, not account sign-in state or provider reachability.
+ */
+public data class ProviderRuntimeDescriptor(
+    public val metadata: ProviderConnectorMetadata,
+    public val availability: ProviderRuntimeAvailability,
+)
+
+/**
  * Application-level connector registry. It composes the existing auth and quota registries into
+ It composes the existing auth and quota registries into
  * one provider-indexed runtime surface while preserving their independent implementations.
  *
  * A runtime connector is published only when both real capabilities exist. This prevents a
@@ -362,6 +374,49 @@ public class ProviderRuntimeRegistry(
     /** Removes both runtime capabilities while retaining persisted account credentials. */
     public fun unregister(providerId: String): ProviderRuntimeConnector? =
         unregisterAll(listOf(providerId)).single()
+
+    /**
+     * Describes one installed provider without exposing connector instances or credentials.
+     *
+     * Returns null when neither capability is registered. A partially installed provider is
+     * still described so callers can explain which capability is missing.
+     */
+    public fun descriptor(providerId: String): ProviderRuntimeDescriptor? {
+        val auth = authentication.getById(providerId)
+        val quota = quotas.getById(providerId)
+        if (auth == null && quota == null) return null
+        val metadata = auth?.let { connector ->
+            ProviderConnectorMetadata(
+                id = connector.provider.id,
+                displayName = connector.provider.displayName,
+                authenticationMethods =
+                    connector.metadata.methods.mapTo(linkedSetOf()) { method ->
+                        when (method) {
+                            dev.sebastiano.headroom.auth.ProviderAuthMethod.BrowserOAuth ->
+                                ProviderAuthenticationMethod.BrowserOAuth
+                            dev.sebastiano.headroom.auth.ProviderAuthMethod.DeviceCode ->
+                                ProviderAuthenticationMethod.DeviceCode
+                            dev.sebastiano.headroom.auth.ProviderAuthMethod.ApiKey ->
+                                ProviderAuthenticationMethod.ApiKey
+                            dev.sebastiano.headroom.auth.ProviderAuthMethod.WebSession ->
+                                ProviderAuthenticationMethod.WebSession
+                            dev.sebastiano.headroom.auth.ProviderAuthMethod.ManualCookie ->
+                                ProviderAuthenticationMethod.ManualCookie
+                            dev.sebastiano.headroom.auth.ProviderAuthMethod.WebViewSession ->
+                                ProviderAuthenticationMethod.WebViewSession
+                        }
+                    },
+            )
+        } ?: quota!!.metadata
+        return ProviderRuntimeDescriptor(metadata, availability(providerId))
+    }
+
+    /** Returns descriptors for all registered ids, including incomplete installations. */
+    public fun descriptors(): List<ProviderRuntimeDescriptor> =
+        (authentication.all().map { it.provider.id } + quotas.all().map { it.metadata.id })
+            .distinct()
+            .sorted()
+            .mapNotNull(::descriptor)
 
     /** Returns only providers with both operational capabilities currently registered. */
     public fun all(): List<ProviderRuntimeConnector> {

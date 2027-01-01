@@ -184,6 +184,17 @@ public class DataGraph(
     ): List<dev.sebastiano.headroom.data.account.ProviderRuntimeConnector?> =
         providerRuntime.replaceAll(connectors)
 
+    /** Describes one installed provider, including partial installations. */
+    public fun providerRuntimeDescriptor(
+        providerId: String,
+    ): dev.sebastiano.headroom.data.account.ProviderRuntimeDescriptor? =
+        providerRuntime.descriptor(providerId)
+
+    /** Lists installed provider descriptors without exposing authentication or quota instances. */
+    public fun providerRuntimeDescriptors():
+        List<dev.sebastiano.headroom.data.account.ProviderRuntimeDescriptor> =
+        providerRuntime.descriptors()
+
     /**
      * Removes one provider's runtime while retaining all persisted account credentials.
      * A later replacement can reactivate those credentials.
