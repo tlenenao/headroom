@@ -322,7 +322,7 @@ private fun AccountList(state: AccountsUiState, actions: AccountsActions) {
                         }
                     }
                 }
-                items(state.externalProviders.filter { option -> state.externalAccounts.none { it.account.providerId == option.providerId } }, key = { "provider-${it.providerId.value}" }) { option ->
+                items(state.externalProviders, key = { "provider-${it.providerId.value}" }) { option ->
                     Button(
                         onClick = { actions.onConnectExternal(option.providerId) },
                         modifier = width,
