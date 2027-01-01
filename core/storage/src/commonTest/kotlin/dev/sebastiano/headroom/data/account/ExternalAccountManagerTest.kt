@@ -320,6 +320,48 @@ class ExternalAccountManagerTest {
 
 
     @Test
+    fun `provider removal waits for in-flight sign in and removes its account`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val providerId = ProviderId("community-provider")
+            val store = InMemoryExternalCredentialStore()
+            val authenticationStarted = CompletableDeferred<Unit>()
+            val finishAuthentication = CompletableDeferred<Unit>()
+            val auth = ExternalProviderAuthConnector(
+                providerId,
+                store,
+                ExternalProviderAuthenticator { accountId ->
+                    authenticationStarted.complete(Unit)
+                    finishAuthentication.await()
+                    ExternalStoredCredential(providerId, accountId, "secret-$accountId")
+                },
+            )
+            val fetcher = object : ProviderQuotaFetcher {
+                override val providerId = providerId
+                override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult =
+                    ProviderQuotaResult.Failure(QuotaErrorKind.Unknown, "not used")
+            }
+            val runtimes = ProviderRuntimeRegistry(
+                dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry(),
+                QuotaFetchers(emptyList()),
+            )
+            runtimes.registerExternal(auth, fetcher)
+            val accounts = RoomExternalAccountsRepository(db.quotaDao(), db.accountOrderDao(), backgroundScope)
+            val quotas = RoomExternalQuotaRepository(db.quotaDao(), backgroundScope)
+            val manager = ExternalAccountManager(accounts, runtimes, quotas, store)
+
+            val signIn = async { manager.signIn(providerId, "provider-removal-race") }
+            authenticationStarted.await()
+            val removal = async { manager.removeProviderAccounts(providerId) }
+            finishAuthentication.complete(Unit)
+
+            signIn.await()
+            removal.await()
+
+            assertNull(store.load(providerId, "provider-removal-race"))
+            assertEquals(emptyList(), accounts.accounts.value)
+        }
+
+    @Test
     fun `late quota success or failure cannot recreate a removed account`() = runTest(UnconfinedTestDispatcher()) {
         val providerId = ProviderId("community-provider")
         val store = InMemoryExternalCredentialStore()

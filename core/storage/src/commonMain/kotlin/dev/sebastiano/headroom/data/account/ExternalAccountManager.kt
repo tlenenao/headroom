@@ -36,6 +36,26 @@ public class ExternalAccountManager(
 
     private val lifecycleMutex = Mutex()
     private val accountLifecycleLocks = mutableMapOf<AccountLifecycleKey, AccountLifecycleLock>()
+    private val providerLifecycleLocks = mutableMapOf<ProviderId, AccountLifecycleLock>()
+
+    private suspend fun <T> withProviderLifecycleLock(
+        providerId: ProviderId,
+        operation: suspend () -> T,
+    ): T {
+        val entry = lifecycleMutex.withLock {
+            providerLifecycleLocks.getOrPut(providerId) { AccountLifecycleLock() }.also { it.users++ }
+        }
+        return try {
+            entry.mutex.withLock { operation() }
+        } finally {
+            lifecycleMutex.withLock {
+                entry.users--
+                if (entry.users == 0 && providerLifecycleLocks[providerId] === entry) {
+                    providerLifecycleLocks.remove(providerId)
+                }
+            }
+        }
+    }
 
     private suspend fun <T> withAccountLifecycleLock(
         providerId: ProviderId,
@@ -62,7 +82,8 @@ public class ExternalAccountManager(
 
     /** Signs in, then publishes the account in the persistent account catalogue. */
     public suspend fun signIn(providerId: ProviderId, accountId: String): ExternalAccount =
-        withAccountLifecycleLock(providerId, accountId) {
+        withProviderLifecycleLock(providerId) {
+            withAccountLifecycleLock(providerId, accountId) {
         require(accountId.isNotBlank()) { "Account id cannot be blank" }
         // Do not authenticate into an identity that is already catalogued: runtime.signIn()
         // persists credentials before addAccount() detects the duplicate, and cleanup would
@@ -84,17 +105,30 @@ public class ExternalAccountManager(
             // addAccount() is suspending: cancellation can arrive after the runtime has already
             // persisted the credential. Complete the compensating deletion despite cancellation,
             // while preserving the original insert/cancellation failure for the caller.
-            try {
-                withContext(NonCancellable) {
-                    runtime.removeAccount(accountId)
+            withContext(NonCancellable) {
+                try {
+                    val removed = runtime.removeAccount(accountId)
+                    if (!removed) {
+                        // The runtime may be unable to decode a persisted credential. The
+                        // identity-scoped store purge is safe because this sign-in never
+                        // published the account and its ID was checked as unused above.
+                        credentials?.deleteIfPresent(providerId, accountId)
+                    }
+                } catch (_: Throwable) {
+                    // A partially failed runtime cleanup must not leave an orphaned secret when
+                    // the durable store can still remove it without decoding.
+                    try {
+                        credentials?.deleteIfPresent(providerId, accountId)
+                    } catch (_: Throwable) {
+                        // Preserve the original insert/cancellation failure.
+                    }
                 }
-            } catch (_: Throwable) {
-                // Preserve the original failure; a cleanup failure must not mask cancellation.
             }
             throw failure
         }
-        account
-    }
+            account
+            }
+        }
 
     /** Fetches fresh quota for a persisted account using its provider's validated credentials. */
     public suspend fun refresh(accountId: String): ProviderQuotaResult {
@@ -195,12 +229,14 @@ public class ExternalAccountManager(
      * Permanently removes all local accounts for a provider, including their credentials and
      * persisted quota history. Runtime unregistration alone intentionally preserves these records.
      */
-    public suspend fun removeProviderAccounts(providerId: ProviderId) {
-        val targets = accounts.accounts.value.filter { it.providerId == providerId }
-        if (targets.isEmpty()) return
-        // Account deletion is explicit and must remain available after runtime uninstallation.
-        targets.forEach { account -> removeAccount(account.id) }
-    }
+    public suspend fun removeProviderAccounts(providerId: ProviderId) =
+        withProviderLifecycleLock(providerId) {
+            // Snapshot only after acquiring the provider lock: sign-ins already in progress
+            // finish before this point, and new sign-ins wait until the entire purge completes.
+            val targets = accounts.accounts.value.filter { it.providerId == providerId }
+            // Account deletion is explicit and remains available after runtime uninstallation.
+            targets.forEach { account -> removeAccount(account.id) }
+        }
 
     public suspend fun renameAccount(accountId: String, nickname: String?) =
         accounts.renameAccount(accountId, nickname)
