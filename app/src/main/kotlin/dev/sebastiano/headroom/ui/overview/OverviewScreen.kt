@@ -226,7 +226,10 @@ fun OverviewScreen(
                                         )
                                     }
                                 }
-                                external.lastError?.let { error ->
+                                if (external.isRefreshing) {
+                                Text("Refreshing quota…", style = MaterialTheme.typography.bodySmall)
+                            }
+                            external.lastError?.let { error ->
                                     Text(
                                         text = "Quota refresh: ${error.name.lowercase()}",
                                         style = MaterialTheme.typography.bodySmall,

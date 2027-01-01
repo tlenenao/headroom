@@ -84,7 +84,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -240,20 +242,6 @@ public class DataGraph(
     /** One shared Room-backed external quota repository for management and UI observation. */
     private val externalQuotaRepository = storage.externalQuotas(scope)
 
-    /**
-     * Live external account catalogue with its latest quota snapshot and last refresh error.
-     *
-     * This deliberately remains separate from the enum-backed [repository] so dynamically
-     * installed providers never need to be added to the built-in Provider enum. Consumers can
-     * combine this flow with [repository.accounts] when rendering a unified account list.
-     */
-    public val externalAccountStates: StateFlow<List<ExternalAccountState>> =
-        externalQuotaRepository.accounts
-
-    /** Persisted usage samples for one dynamically registered provider quota window. */
-    public fun externalQuotaHistory(accountId: String, windowId: String): Flow<List<UsagePoint>> =
-        externalQuotaRepository.history(accountId, windowId)
-
     /** Manager for persisted accounts belonging to dynamically installed provider runtimes. */
     public val externalAccounts: ExternalAccountManager =
         ExternalAccountManager(
@@ -262,6 +250,19 @@ public class DataGraph(
             quotas = externalQuotaRepository,
             credentials = externalCredentialStore,
         )
+
+    /**
+     * Live external account catalogue with its latest quota snapshot, refresh state and last error.
+     * It remains separate from the enum-backed built-in quota repository.
+     */
+    public val externalAccountStates: StateFlow<List<ExternalAccountState>> =
+        combine(externalQuotaRepository.accounts, externalAccounts.refreshingAccountIds) { accounts, refreshing ->
+            accounts.map { account -> account.copy(isRefreshing = account.account.id in refreshing) }
+        }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** Persisted usage samples for one dynamically registered provider quota window. */
+    public fun externalQuotaHistory(accountId: String, windowId: String): Flow<List<UsagePoint>> =
+        externalQuotaRepository.history(accountId, windowId)
 
     /**
      * Creates an external auth connector backed by this graph's encrypted credential store.

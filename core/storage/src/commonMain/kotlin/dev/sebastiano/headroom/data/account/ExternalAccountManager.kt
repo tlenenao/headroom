@@ -12,6 +12,8 @@ import dev.sebastiano.headroom.quota.ProviderQuotaResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -33,6 +35,26 @@ public class ExternalAccountManager(
         val mutex: Mutex = Mutex(),
         var users: Int = 0,
     )
+
+    private val refreshStateMutex = Mutex()
+    private val refreshCounts = mutableMapOf<String, Int>()
+    private val mutableRefreshingAccountIds = MutableStateFlow<Set<String>>(emptySet())
+    public val refreshingAccountIds: StateFlow<Set<String>> = mutableRefreshingAccountIds
+
+    private suspend fun setRefreshing(accountId: String, refreshing: Boolean) {
+        refreshStateMutex.withLock {
+            val count = refreshCounts[accountId] ?: 0
+            if (refreshing) {
+                refreshCounts[accountId] = count + 1
+                mutableRefreshingAccountIds.value = mutableRefreshingAccountIds.value + accountId
+            } else if (count <= 1) {
+                refreshCounts.remove(accountId)
+                mutableRefreshingAccountIds.value = mutableRefreshingAccountIds.value - accountId
+            } else {
+                refreshCounts[accountId] = count - 1
+            }
+        }
+    }
 
     private val lifecycleMutex = Mutex()
     private val accountLifecycleLocks = mutableMapOf<AccountLifecycleKey, AccountLifecycleLock>()
@@ -140,24 +162,29 @@ public class ExternalAccountManager(
             ?: error("External account does not exist: $accountId")
         val runtime = runtimes.getExternalRuntimeById(account.providerId)
             ?: error("No complete external runtime is installed for ${account.providerId}")
-        return when (val result = runtime.fetchQuota(accountId)) {
-            is ProviderQuotaResult.Success -> {
-                quotas.storeSnapshot(
-                    ExternalQuotaSnapshot(
-                        providerId = result.snapshot.providerId,
-                        accountId = result.snapshot.accountId,
-                        planLabel = result.snapshot.planLabel,
-                        windows = result.snapshot.windows,
-                        fetchedAt = result.snapshot.fetchedAt,
-                        balance = result.snapshot.balance,
-                    ),
-                )
-                result
+        setRefreshing(accountId, true)
+        try {
+            return when (val result = runtime.fetchQuota(accountId)) {
+                is ProviderQuotaResult.Success -> {
+                    quotas.storeSnapshot(
+                        ExternalQuotaSnapshot(
+                            providerId = result.snapshot.providerId,
+                            accountId = result.snapshot.accountId,
+                            planLabel = result.snapshot.planLabel,
+                            windows = result.snapshot.windows,
+                            fetchedAt = result.snapshot.fetchedAt,
+                            balance = result.snapshot.balance,
+                        ),
+                    )
+                    result
+                }
+                is ProviderQuotaResult.Failure -> {
+                    quotas.recordFailure(accountId, result.kind)
+                    result
+                }
             }
-            is ProviderQuotaResult.Failure -> {
-                quotas.recordFailure(accountId, result.kind)
-                result
-            }
+        } finally {
+            withContext(NonCancellable) { setRefreshing(accountId, false) }
         }
     }
 

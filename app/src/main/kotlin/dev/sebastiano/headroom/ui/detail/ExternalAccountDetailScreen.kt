@@ -49,6 +49,7 @@ fun ExternalAccountDetailScreen(
     var busy by remember(account.account.id) { mutableStateOf(false) }
     var removeConfirmation by remember { mutableStateOf(false) }
     var actionError by remember(account.account.id) { mutableStateOf<String?>(null) }
+    val isWorking = busy || account.isRefreshing
 
     if (removeConfirmation) {
         AlertDialog(
@@ -57,7 +58,7 @@ fun ExternalAccountDetailScreen(
             text = { Text("This removes the locally stored sign-in and quota history for this account. It does not revoke the provider's remote session.") },
             confirmButton = {
                 TextButton(
-                    enabled = !busy,
+                    enabled = !isWorking,
                     onClick = {
                         removeConfirmation = false
                         busy = true
@@ -93,7 +94,7 @@ fun ExternalAccountDetailScreen(
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = onBack) { Text("Back") }
-                TextButton(enabled = !busy, onClick = { removeConfirmation = true }) { Text("Remove account") }
+                TextButton(enabled = !isWorking, onClick = { removeConfirmation = true }) { Text("Remove account") }
             }
             Text(
                 text = account.account.nickname ?: account.account.label,
@@ -147,7 +148,7 @@ fun ExternalAccountDetailScreen(
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (busy) "Working…" else "Refresh quota") }
+            ) { Text(if (isWorking) "Refreshing…" else "Refresh quota") }
         }
     }
 }
