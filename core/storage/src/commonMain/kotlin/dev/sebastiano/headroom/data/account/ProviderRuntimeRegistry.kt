@@ -13,6 +13,8 @@ import dev.sebastiano.headroom.quota.ProviderAuthenticationMethod
 import dev.sebastiano.headroom.quota.ProviderConnectorRegistry
 import dev.sebastiano.headroom.quota.QuotaFetcher
 import dev.sebastiano.headroom.quota.QuotaFetchers
+import dev.sebastiano.headroom.quota.ProviderQuotaFetcher
+import dev.sebastiano.headroom.quota.ProviderQuotaFetcherRegistry
 
 /**
  * Complete operational connector for one provider. It joins the independently implemented
@@ -111,12 +113,20 @@ public data class ProviderRuntimeDescriptor(
 public class ProviderRuntimeRegistry(
     authConnectors: ProviderAuthConnectorRegistry,
     quotaFetchers: QuotaFetchers,
+    externalQuotaFetchers: ProviderQuotaFetcherRegistry = ProviderQuotaFetcherRegistry(),
 ) {
     /** The underlying auth registry, shared by sign-in and account session operations. */
     public val authentication: ProviderAuthConnectorRegistry = authConnectors
 
     /** The underlying quota registry, shared by account refresh operations. */
     public val quotas: ProviderConnectorRegistry = quotaFetchers.connectors
+
+    /** Open-ended quota-only providers, kept separate from enum-backed legacy fetchers. */
+    public val externalQuotas: ProviderQuotaFetcherRegistry = externalQuotaFetchers
+
+    /** Resolves an external quota implementation by stable provider id. */
+    public fun getExternalQuotaFetcher(providerId: ProviderId): ProviderQuotaFetcher? =
+        externalQuotas.get(providerId)
 
     /**
      * Resolves the current registrations on every lookup. Auth and quota connectors may be
@@ -154,7 +164,7 @@ public class ProviderRuntimeRegistry(
         ProviderRuntimeAvailability(
             providerId = providerId,
             hasAuthentication = authentication.getById(providerId) != null,
-            hasQuota = quotas.getById(providerId) != null,
+            hasQuota = quotas.getById(providerId) != null || externalQuotas.getById(providerId) != null,
         )
 
     /** Typed availability lookup; unknown but valid ids are reported as unavailable. */
@@ -163,7 +173,7 @@ public class ProviderRuntimeRegistry(
 
     /** Returns availability for every id present in either underlying registry. */
     public fun availability(): List<ProviderRuntimeAvailability> {
-        val ids = (authentication.all().map { it.provider.id } + quotas.all().map { it.metadata.id })
+        val ids = (authentication.all().map { it.provider.id } + quotas.all().map { it.metadata.id } + externalQuotas.all().map { it.providerId.value })
             .distinct()
             .sorted()
         return ids.map(::availability)
@@ -357,6 +367,7 @@ public class ProviderRuntimeRegistry(
         providerIds.forEach { id ->
             authentication.unregister(id)
             quotaFetchers.unregister(id)
+            ProviderId.parseOrNull(id)?.let(externalQuotas::unregister)
         }
         return previous
     }
@@ -378,8 +389,15 @@ public class ProviderRuntimeRegistry(
     public fun descriptor(providerId: String): ProviderRuntimeDescriptor? {
         val auth = authentication.getById(providerId)
         val quota = quotas.getById(providerId)
-        if (auth == null && quota == null) return null
-        val metadata = auth?.toConnectorMetadata() ?: quota!!.metadata
+        val externalQuota = ProviderId.parseOrNull(providerId)?.let(externalQuotas::get)
+        if (auth == null && quota == null && externalQuota == null) return null
+        val metadata = auth?.toConnectorMetadata() ?: quota?.metadata ?: externalQuota?.let {
+            ProviderConnectorMetadata(
+                id = it.providerId.value,
+                displayName = it.providerId.value,
+                authenticationMethods = emptySet(),
+            )
+        } ?: return null
         return ProviderRuntimeDescriptor(metadata, availability(providerId))
     }
 
@@ -389,7 +407,7 @@ public class ProviderRuntimeRegistry(
 
     /** Returns descriptors for all registered ids, including incomplete installations. */
     public fun descriptors(): List<ProviderRuntimeDescriptor> =
-        (authentication.all().map { it.provider.id } + quotas.all().map { it.metadata.id })
+        (authentication.all().map { it.provider.id } + quotas.all().map { it.metadata.id } + externalQuotas.all().map { it.providerId.value })
             .distinct()
             .sorted()
             .mapNotNull(::descriptor)
