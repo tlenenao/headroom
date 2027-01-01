@@ -18,7 +18,9 @@ public class ExternalProviderAuthConnector(
     private val store: ExternalCredentialStore,
     private val authenticator: ExternalProviderAuthenticator,
     private val credentialProvider: ExternalCredentialProvider? = null,
+    public val displayName: String = providerId.value,
 ) {
+    init { require(displayName.isNotBlank()) { "An external provider needs a display name" } }
     /** Runs the provider's sign-in protocol and persists its result with compare-and-swap. */
     public suspend fun signIn(accountId: String): ExternalStoredCredential {
         require(accountId.isNotBlank()) { "An account id is required" }

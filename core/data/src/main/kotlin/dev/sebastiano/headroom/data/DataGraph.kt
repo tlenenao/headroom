@@ -268,12 +268,14 @@ public class DataGraph(
         providerId: ProviderId,
         authenticator: ExternalProviderAuthenticator,
         credentialProvider: ExternalCredentialProvider? = null,
+        displayName: String = providerId.value,
     ): ExternalProviderAuthConnector =
         ExternalProviderAuthConnector(
             providerId = providerId,
             store = externalCredentialStore,
             authenticator = authenticator,
             credentialProvider = credentialProvider,
+            displayName = displayName,
         )
 
     /** Installs a complete open-ended provider runtime using the graph's encrypted credential store. */
@@ -307,6 +309,7 @@ public class DataGraph(
             providerId = providerId,
             authenticator = authenticator,
             credentialProvider = refreshCoordinator,
+            displayName = "Perplexity Computer",
         )
         registerExternalProviderRuntime(
             auth = auth,

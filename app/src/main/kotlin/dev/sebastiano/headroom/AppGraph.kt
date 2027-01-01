@@ -56,6 +56,7 @@ import dev.sebastiano.headroom.tile.StatusBarTileAdder
 import dev.sebastiano.headroom.tile.TileAdder
 import dev.sebastiano.headroom.tile.TileSettings
 import dev.sebastiano.headroom.ui.accounts.AccountsViewModel
+import dev.sebastiano.headroom.ui.accounts.ExternalProviderOption
 import dev.sebastiano.headroom.ui.home.HomeViewModel
 import dev.sebastiano.headroom.ui.settings.SettingsViewModel
 import dev.sebastiano.headroom.ui.stats.StatsViewModel
@@ -160,6 +161,7 @@ class AppGraph(
     private val isOnHub: Flow<Boolean> = flowOf(false),
     /** Dynamically registered provider accounts, kept separate from built-in Provider values. */
     val externalAccountStates: StateFlow<List<ExternalAccountState>> = MutableStateFlow(emptyList()),
+    val externalProviders: List<ExternalProviderOption> = emptyList(),
     /** Starts OAuth for a dynamically registered provider account. */
     val connectExternalAccount: suspend (ProviderId, String) -> Unit = { _, _ -> },
     /** Refreshes or permanently removes a dynamically registered provider account. */
@@ -228,6 +230,7 @@ class AppGraph(
                 reorderAccounts = reorderAccounts,
                 isOnHub = isOnHub,
                 externalAccountStates = externalAccountStates,
+                externalProviders = externalProviders,
                 connectExternalAccount = connectExternalAccount,
                 refreshExternalAccount = refreshExternalAccount,
                 removeExternalAccount = removeExternalAccount,
@@ -365,6 +368,7 @@ class AppGraph(
                 updateHub = { data?.hub?.link?.updating?.start() },
                 isOnHub = isOnHub,
                 externalAccountStates = data?.externalAccountStates ?: MutableStateFlow(emptyList()),
+                externalProviders = data?.providerRuntime?.allExternal()?.map { ExternalProviderOption(it.providerId, it.metadata.displayName) }.orEmpty(),
                 connectExternalAccount = { providerId, accountId ->
                     val manager = data?.externalAccounts
                         ?: error("External account sign-in is unavailable")

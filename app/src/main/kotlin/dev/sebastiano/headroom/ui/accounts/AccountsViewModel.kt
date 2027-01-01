@@ -32,11 +32,14 @@ data class AccountRow(
     val nickname: String? = null,
     /** The account is on the user's hub, for all their devices. */
     val isOnHub: Boolean = false,
-    val externalAccounts: List<ExternalAccountState> = emptyList(),
 ) {
     val name: String
         get() = nickname ?: provider.displayName
 }
+
+/** An installed external provider that can be connected from the account manager. */
+@Immutable
+data class ExternalProviderOption(val providerId: ProviderId, val displayName: String)
 
 /** Where the accounts screen is: the list, the provider picker, or a sign-in step. */
 @Immutable
@@ -56,6 +59,8 @@ data class AccountsUiState(
     val step: AccountsStep,
     /** The user has a hub, which keeps the accounts and their sign-ins. */
     val isOnHub: Boolean = false,
+    val externalAccounts: List<ExternalAccountState> = emptyList(),
+    val externalProviders: List<ExternalProviderOption> = emptyList(),
 )
 
 /** The accounts screen: lists accounts and walks the user through adding one. */
@@ -72,6 +77,7 @@ class AccountsViewModel(
     /** Whether the accounts are on the user's hub. */
     isOnHub: Flow<Boolean> = flowOf(false),
     private val externalAccountStates: StateFlow<List<ExternalAccountState>> = MutableStateFlow(emptyList()),
+    private val externalProviders: List<ExternalProviderOption> = emptyList(),
     private val connectExternalAccount: suspend (ProviderId, String) -> Unit = { _, _ -> },
     private val refreshExternalAccount: suspend (String) -> Unit = {},
     private val removeExternalAccount: suspend (String) -> Unit = {},
@@ -100,7 +106,7 @@ class AccountsViewModel(
 
     val state: StateFlow<AccountsUiState> =
         combine(builtInState, externalAccountStates) { builtIn, external ->
-            builtIn.copy(externalAccounts = external)
+            builtIn.copy(externalAccounts = external, externalProviders = externalProviders)
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(STOP_TIMEOUT),
@@ -109,6 +115,7 @@ class AccountsViewModel(
                 isDemo = false,
                 step = step(picking.value, signInController.state.value, again.value),
                 externalAccounts = externalAccountStates.value,
+                externalProviders = externalProviders,
             ),
         )
 
@@ -130,9 +137,9 @@ class AccountsViewModel(
     }
 
     /** Connects a new account through the generic external-provider lifecycle manager. */
-    fun connectPerplexityComputer() {
+    fun connectExternal(providerId: ProviderId) {
         viewModelScope.launch {
-            connectExternalAccount(ProviderId("perplexity-computer"), UUID.randomUUID().toString())
+            connectExternalAccount(providerId, UUID.randomUUID().toString())
         }
     }
 

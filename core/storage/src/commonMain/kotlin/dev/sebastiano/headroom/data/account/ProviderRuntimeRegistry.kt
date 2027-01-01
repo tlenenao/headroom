@@ -513,7 +513,7 @@ public class ProviderRuntimeRegistry(
         val metadata = auth?.toConnectorMetadata() ?: quota?.metadata ?: externalAuth?.let {
             ProviderConnectorMetadata(
                 id = it.providerId.value,
-                displayName = it.providerId.value,
+                displayName = it.displayName,
                 authenticationMethods = emptySet(),
             )
         } ?: externalQuota?.let {

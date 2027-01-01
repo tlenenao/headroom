@@ -96,7 +96,7 @@ data class AccountsActions(
     val onReorder: (orderedIds: List<String>) -> Unit,
     /** Says which of the hub's accounts it is, or null for another one, and if that is sure. */
     val onAnswerSameAccount: (accountId: String?, isSure: Boolean) -> Unit = { _, _ -> },
-    val onConnectPerplexityComputer: () -> Unit = {},
+    val onConnectExternal: (dev.sebastiano.headroom.model.ProviderId) -> Unit = {},
     val onRefreshExternal: (String) -> Unit = {},
     val onRemoveExternal: (String) -> Unit = {},
 )
@@ -266,7 +266,7 @@ private fun AccountList(state: AccountsUiState, actions: AccountsActions) {
                 onDropped = onDropped,
                 modifier = width,
             )
-            if (state.externalAccounts.isNotEmpty()) {
+            if (state.externalAccounts.isNotEmpty() || state.externalProviders.isNotEmpty()) {
                 item {
                     Text(
                         text = "External providers",
@@ -289,9 +289,21 @@ private fun AccountList(state: AccountsUiState, actions: AccountsActions) {
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             Text(
-                                text = external.snapshot?.planLabel ?: "Perplexity Computer",
+                                text = state.externalProviders.firstOrNull { it.providerId == external.account.providerId }?.displayName
+                                    ?: external.account.providerId.value,
                                 style = MaterialTheme.typography.bodyMedium,
                             )
+                            external.snapshot?.let { snapshot ->
+                                snapshot.planLabel?.let { plan ->
+                                    Text(text = plan, style = MaterialTheme.typography.bodySmall)
+                                }
+                                snapshot.windows.forEach { window ->
+                                    Text(
+                                        text = "${window.label}: ${window.remainingPercent.toInt()}% remaining",
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
                             external.lastError?.let { error ->
                                 Text(
                                     text = "Last refresh: ${error.name.lowercase()}",
@@ -310,13 +322,13 @@ private fun AccountList(state: AccountsUiState, actions: AccountsActions) {
                         }
                     }
                 }
-            }
-            item {
-                Button(
-                    onClick = actions.onConnectPerplexityComputer,
-                    modifier = width,
-                ) {
-                    Text("Connect Perplexity Computer")
+                items(state.externalProviders.filter { option -> state.externalAccounts.none { it.account.providerId == option.providerId } }, key = { "provider-${it.providerId.value}" }) { option ->
+                    Button(
+                        onClick = { actions.onConnectExternal(option.providerId) },
+                        modifier = width,
+                    ) {
+                        Text("Connect ${option.displayName}")
+                    }
                 }
             }
             item {
