@@ -51,6 +51,7 @@ class StoredExternalCredentialsResolverTest {
             .resolve(provider, "account-2")!!
 
         assertEquals("active-token", active.accessToken)
-        assertEquals("remote-2", active.accountId)
+        assertEquals("account-2", active.accountId)
+        assertEquals("remote-2", active.providerAccountId)
     }
 }

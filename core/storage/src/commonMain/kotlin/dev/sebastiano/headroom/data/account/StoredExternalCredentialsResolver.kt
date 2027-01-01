@@ -40,10 +40,13 @@ public class StoredExternalCredentialsResolver private constructor(
         if (credential.isExpired(clock.now())) return null
         return ProviderCredentials(
             accessToken = credential.accessToken,
-            accountId = credential.providerAccountId,
+            // The snapshot is scoped to Headroom's local account id. Keep the provider's
+            // remote identity separate so headers can still use it without crossing accounts.
+            accountId = accountId,
             baseUrl = credential.baseUrl,
             idToken = credential.idToken,
             refreshToken = credential.refreshToken,
+            providerAccountId = credential.providerAccountId,
         )
     }
 }
