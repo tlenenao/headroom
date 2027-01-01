@@ -3,6 +3,7 @@ package dev.sebastiano.headroom.data.account
 import dev.sebastiano.headroom.auth.AuthException
 import dev.sebastiano.headroom.auth.CredentialProvider
 import dev.sebastiano.headroom.auth.CursorCredential
+import dev.sebastiano.headroom.auth.LinkedCredentialNamespace
 import dev.sebastiano.headroom.auth.StoredCredential
 import dev.sebastiano.headroom.auth.ZCodeCredential
 import dev.sebastiano.headroom.auth.ZCodeTokens
@@ -46,6 +47,7 @@ public class AccountQuotaFetcher(
     private val credentials: CredentialProvider,
     private val connectors: ProviderConnectorRegistry,
     private val resets: ResetClients = ResetClients.None,
+    private val runtime: ProviderRuntimeRegistry? = null,
 ) {
     /** Source-compatible adapter for callers that still construct the legacy fetcher collection. */
     public constructor(
@@ -140,9 +142,10 @@ public class AccountQuotaFetcher(
     private suspend fun cursorSignIn(account: Account): CursorSignIn? {
         if (account.provider != Provider.Grok) return null
         return try {
-            CursorSignIn.Ready(
-                credentials.validCredential(CursorCredential.idFor(account.id)).accessToken,
-            )
+            val credential =
+                runtime?.get(account.provider)?.validateLinked(account.id, CURSOR_NAMESPACE)
+                    ?: credentials.validCredential(CURSOR_NAMESPACE.legacyStorageId(account.id) ?: CURSOR_NAMESPACE.storageId(account.id))
+            CursorSignIn.Ready(credential.accessToken)
         } catch (failure: AuthException) {
             when (failure) {
                 is AuthException.NotSignedIn,
@@ -163,7 +166,9 @@ public class AccountQuotaFetcher(
     private suspend fun zCodeSignIn(account: Account): ZCodeSignIn? {
         if (account.provider != Provider.ZAi) return null
         return try {
-            val credential = credentials.validCredential(ZCodeCredential.idFor(account.id))
+            val credential =
+                runtime?.get(account.provider)?.validateLinked(account.id, ZCODE_NAMESPACE)
+                    ?: credentials.validCredential(ZCODE_NAMESPACE.legacyStorageId(account.id) ?: ZCODE_NAMESPACE.storageId(account.id))
             val tokens = credential.refreshToken?.let(ZCodeTokens::decode)
             if (tokens == null) ZCodeSignIn.Missing
             else ZCodeSignIn.Ready(tokens.zCodeJwt, credential.accessToken)
@@ -226,5 +231,10 @@ public class AccountQuotaFetcher(
 
         /** The former name of [SECOND_SIGN_IN_WAIT], kept for source compatibility. */
         public val ZCODE_SIGN_IN_WAIT: Duration = SECOND_SIGN_IN_WAIT
+
+        private val ZCODE_NAMESPACE =
+            LinkedCredentialNamespace("zcode", ZCodeCredential::idFor)
+        private val CURSOR_NAMESPACE =
+            LinkedCredentialNamespace("cursor", CursorCredential::idFor)
     }
 }
