@@ -236,6 +236,35 @@ class ProviderRuntimeRegistryTest {
     }
 
     @Test
+    fun `runtime descriptors report auth-only and quota-only installations`() {
+        val methods = AuthMethods(http = { error("No network expected") })
+        val auth = ProviderAuthConnectorRegistry()
+        val quotas = QuotaFetchers(emptyList())
+        val registry = ProviderRuntimeRegistry(auth, quotas)
+        auth.register(ProviderAuthConnector(Provider.Claude, methods, InMemoryTokenStore()))
+        quotas.register(NoOpFetcher(Provider.Grok))
+
+        val authOnly = registry.descriptor(Provider.Claude.id)
+        assertNotNull(authOnly)
+        assertEquals(Provider.Claude.id, authOnly.metadata.id)
+        assertEquals(Provider.Claude.displayName, authOnly.metadata.displayName)
+        assertEquals(true, authOnly.availability.hasAuthentication)
+        assertEquals(false, authOnly.availability.hasQuota)
+        assertEquals(false, authOnly.availability.isReady)
+
+        val quotaOnly = registry.descriptor(Provider.Grok.id)
+        assertNotNull(quotaOnly)
+        assertEquals(Provider.Grok.id, quotaOnly.metadata.id)
+        assertEquals(Provider.Grok.displayName, quotaOnly.metadata.displayName)
+        assertEquals(false, quotaOnly.availability.hasAuthentication)
+        assertEquals(true, quotaOnly.availability.hasQuota)
+        assertEquals(false, quotaOnly.availability.isReady)
+
+        assertEquals(null, registry.descriptor("not-installed"))
+        assertEquals(listOf(Provider.Claude.id, Provider.Grok.id), registry.descriptors().map { it.metadata.id })
+    }
+
+    @Test
     fun `runtime replacement preserves account credentials and returns previous connector`() = runTest {
         val methods = AuthMethods(http = { error("No network expected") })
         val store = InMemoryTokenStore()

@@ -64,28 +64,7 @@ public class ProviderRuntimeConnector internal constructor(
     /** Removes only this account's local credential; provider-side revocation is not implied. */
     public suspend fun removeAccount(accountId: String) = auth.removeAccount(accountId)
 
-    public val metadata: ProviderConnectorMetadata =
-        ProviderConnectorMetadata(
-            id = provider.id,
-            displayName = provider.displayName,
-            authenticationMethods =
-                auth.metadata.methods.mapTo(linkedSetOf()) { method ->
-                    when (method) {
-                        dev.sebastiano.headroom.auth.ProviderAuthMethod.BrowserOAuth ->
-                            ProviderAuthenticationMethod.BrowserOAuth
-                        dev.sebastiano.headroom.auth.ProviderAuthMethod.DeviceCode ->
-                            ProviderAuthenticationMethod.DeviceCode
-                        dev.sebastiano.headroom.auth.ProviderAuthMethod.ApiKey ->
-                            ProviderAuthenticationMethod.ApiKey
-                        dev.sebastiano.headroom.auth.ProviderAuthMethod.WebSession ->
-                            ProviderAuthenticationMethod.WebSession
-                        dev.sebastiano.headroom.auth.ProviderAuthMethod.ManualCookie ->
-                            ProviderAuthenticationMethod.ManualCookie
-                        dev.sebastiano.headroom.auth.ProviderAuthMethod.WebViewSession ->
-                            ProviderAuthenticationMethod.WebViewSession
-                    }
-                },
-        )
+    public val metadata: ProviderConnectorMetadata = auth.toConnectorMetadata()
 
     init {
         require(quotaFetcher.provider == provider) {
@@ -385,29 +364,7 @@ public class ProviderRuntimeRegistry(
         val auth = authentication.getById(providerId)
         val quota = quotas.getById(providerId)
         if (auth == null && quota == null) return null
-        val metadata = auth?.let { connector ->
-            ProviderConnectorMetadata(
-                id = connector.provider.id,
-                displayName = connector.provider.displayName,
-                authenticationMethods =
-                    connector.metadata.methods.mapTo(linkedSetOf()) { method ->
-                        when (method) {
-                            dev.sebastiano.headroom.auth.ProviderAuthMethod.BrowserOAuth ->
-                                ProviderAuthenticationMethod.BrowserOAuth
-                            dev.sebastiano.headroom.auth.ProviderAuthMethod.DeviceCode ->
-                                ProviderAuthenticationMethod.DeviceCode
-                            dev.sebastiano.headroom.auth.ProviderAuthMethod.ApiKey ->
-                                ProviderAuthenticationMethod.ApiKey
-                            dev.sebastiano.headroom.auth.ProviderAuthMethod.WebSession ->
-                                ProviderAuthenticationMethod.WebSession
-                            dev.sebastiano.headroom.auth.ProviderAuthMethod.ManualCookie ->
-                                ProviderAuthenticationMethod.ManualCookie
-                            dev.sebastiano.headroom.auth.ProviderAuthMethod.WebViewSession ->
-                                ProviderAuthenticationMethod.WebViewSession
-                        }
-                    },
-            )
-        } ?: quota!!.metadata
+        val metadata = auth?.toConnectorMetadata() ?: quota!!.metadata
         return ProviderRuntimeDescriptor(metadata, availability(providerId))
     }
 
@@ -428,3 +385,28 @@ public class ProviderRuntimeRegistry(
         }
     }
 }
+
+
+/** Keeps the public runtime metadata identical wherever auth-backed metadata is exposed. */
+private fun ProviderAuthConnector.toConnectorMetadata(): ProviderConnectorMetadata =
+    ProviderConnectorMetadata(
+        id = provider.id,
+        displayName = provider.displayName,
+        authenticationMethods =
+            metadata.methods.mapTo(linkedSetOf()) { method ->
+                when (method) {
+                    dev.sebastiano.headroom.auth.ProviderAuthMethod.BrowserOAuth ->
+                        ProviderAuthenticationMethod.BrowserOAuth
+                    dev.sebastiano.headroom.auth.ProviderAuthMethod.DeviceCode ->
+                        ProviderAuthenticationMethod.DeviceCode
+                    dev.sebastiano.headroom.auth.ProviderAuthMethod.ApiKey ->
+                        ProviderAuthenticationMethod.ApiKey
+                    dev.sebastiano.headroom.auth.ProviderAuthMethod.WebSession ->
+                        ProviderAuthenticationMethod.WebSession
+                    dev.sebastiano.headroom.auth.ProviderAuthMethod.ManualCookie ->
+                        ProviderAuthenticationMethod.ManualCookie
+                    dev.sebastiano.headroom.auth.ProviderAuthMethod.WebViewSession ->
+                        ProviderAuthenticationMethod.WebViewSession
+                }
+            },
+    )
