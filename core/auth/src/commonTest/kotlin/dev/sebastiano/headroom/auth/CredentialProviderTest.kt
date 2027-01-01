@@ -15,6 +15,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
+import kotlinx.io.IOException
 
 class CredentialProviderTest {
     private val now = Instant.parse("2026-09-27T12:00:00Z")
@@ -104,6 +105,19 @@ class CredentialProviderTest {
 
         assertEquals(List(5) { "access-2" }, results)
         assertEquals(1, calls)
+    }
+
+    @Test
+    fun `an unreadable stored credential is not treated as a missing sign-in`() = runTest {
+        val unreadable = object : TokenStore by store {
+            override suspend fun loadForSure(accountId: String): StoredCredential? =
+                throw IOException("credential ciphertext cannot be read")
+        }
+        val credentials = CredentialProvider(unreadable, emptyMap(), clock)
+
+        assertFailsWith<IOException> {
+            credentials.validCredential("acc", Provider.Claude)
+        }
     }
 
     @Test

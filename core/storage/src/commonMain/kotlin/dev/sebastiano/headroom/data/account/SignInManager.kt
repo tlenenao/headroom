@@ -131,7 +131,7 @@ public class SignInManager(
         val validated = validateApiKey(tokens)
         // A concurrent refresh can bump the revision between the load and the save: try again.
         repeat(SAVE_ATTEMPTS) {
-            val current = store.load(accountId)
+            val current = store.loadForSure(accountId)
             if (isAnotherAccount(account, current, tokens)) {
                 throw DifferentAccountException(accountId)
             }
