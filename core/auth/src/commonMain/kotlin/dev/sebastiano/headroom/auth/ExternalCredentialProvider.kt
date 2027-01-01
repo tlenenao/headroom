@@ -24,16 +24,19 @@ public class ExternalCredentialProvider(
 ) {
     private data class Key(val providerId: ProviderId, val accountId: String)
 
-    private val mutexes = mutableMapOf<Key, Mutex>()
+    private class LockEntry(
+        val mutex: Mutex = Mutex(),
+        var users: Int = 0,
+    )
+
+    private val mutexes = mutableMapOf<Key, LockEntry>()
     private val mutexesLock = SynchronizedObject()
 
     public suspend fun validCredential(
         providerId: ProviderId,
         accountId: String,
     ): ExternalStoredCredential =
-        synchronized(mutexesLock) {
-            mutexes.getOrPut(Key(providerId, accountId)) { Mutex() }
-        }.withLock {
+        withCredentialLock(Key(providerId, accountId)) {
             val current = store.load(providerId, accountId)
                 ?: throw AuthException.NotSignedIn(accountId)
             requireIdentity(current, providerId, accountId)
@@ -58,6 +61,27 @@ public class ExternalCredentialProvider(
                 ?: newerValid(current, providerId, accountId)
                 ?: throw AuthException.SignInExpired(accountId)
         }
+
+    private suspend fun <T> withCredentialLock(
+        key: Key,
+        operation: suspend () -> T,
+    ): T {
+        // Count both the active holder and queued callers. Removing an unused entry avoids
+        // retaining one Mutex forever for every account ever seen by this process.
+        val entry = synchronized(mutexesLock) {
+            mutexes.getOrPut(key) { LockEntry() }.also { it.users++ }
+        }
+        return try {
+            entry.mutex.withLock { operation() }
+        } finally {
+            synchronized(mutexesLock) {
+                entry.users--
+                if (entry.users == 0 && mutexes[key] === entry) {
+                    mutexes.remove(key)
+                }
+            }
+        }
+    }
 
     private suspend fun newerValid(
         current: ExternalStoredCredential,
