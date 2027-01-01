@@ -45,7 +45,7 @@ public class ExternalCredentialProvider(
             val refreshed = try {
                 refresher.refresh(current)
             } catch (failure: AuthException) {
-                newerValid(current, providerId, accountId) ?: throw failure
+                return@withLock newerValid(current, providerId, accountId) ?: throw failure
             }
             requireIdentity(refreshed, providerId, accountId)
             store.save(refreshed.copy(revision = current.revision), current.revision)

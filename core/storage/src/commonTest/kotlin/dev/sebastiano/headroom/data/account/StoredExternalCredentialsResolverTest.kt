@@ -1,5 +1,8 @@
 package dev.sebastiano.headroom.data.account
 
+import dev.sebastiano.headroom.auth.AuthException
+import dev.sebastiano.headroom.auth.ExternalCredentialProvider
+import dev.sebastiano.headroom.auth.ExternalCredentialRefresher
 import dev.sebastiano.headroom.auth.ExternalStoredCredential
 import dev.sebastiano.headroom.auth.InMemoryExternalCredentialStore
 import dev.sebastiano.headroom.model.ProviderId
@@ -9,6 +12,7 @@ import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlin.time.Duration.Companion.hours
 
 class StoredExternalCredentialsResolverTest {
     private val now = Instant.parse("2027-01-01T12:00:00Z")
