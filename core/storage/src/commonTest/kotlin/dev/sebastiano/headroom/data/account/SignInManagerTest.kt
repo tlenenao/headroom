@@ -43,6 +43,7 @@ class SignInManagerTest {
         /** When set, removing an account waits for it. */
         var removeGate: CompletableDeferred<Unit>? = null
         var addFailure: Throwable? = null
+        var removeFailure: Throwable? = null
         override val accounts: StateFlow<List<AccountState>> = state
 
         override suspend fun addAccount(account: Account) {
@@ -63,6 +64,7 @@ class SignInManagerTest {
 
         override suspend fun removeAccount(accountId: String) {
             removeGate?.await()
+            removeFailure?.let { throw it }
             state.value = state.value.filterNot { it.account.id == accountId }
         }
 
@@ -182,6 +184,42 @@ class SignInManagerTest {
         val manager = SignInManager(store, accounts) { "new-id" }
         manager.complete(tokens)
         manager.signOut("new-id")
+        assertNull(store.load("new-id"))
+        assertEquals(emptyList(), accounts.state.value)
+    }
+
+    @Test
+    fun `sign out keeps credentials when account removal fails`() = runTest {
+        val store = InMemoryTokenStore()
+        val accounts = MemoryAccounts()
+        val manager = SignInManager(store, accounts) { "new-id" }
+        manager.complete(tokens)
+        accounts.removeFailure = IllegalStateException("database unavailable")
+
+        assertFailsWith<IllegalStateException> { manager.signOut("new-id") }
+
+        assertEquals("access", store.load("new-id")?.accessToken)
+        assertEquals(listOf("new-id"), accounts.state.value.map { it.account.id })
+    }
+
+    @Test
+    fun `sign out waits for account removal before deleting credentials`() = runTest {
+        val store = InMemoryTokenStore()
+        val accounts = MemoryAccounts()
+        val manager = SignInManager(store, accounts) { "new-id" }
+        manager.complete(tokens)
+        val gate = CompletableDeferred<Unit>()
+        accounts.removeGate = gate
+
+        val signingOut = launch { manager.signOut("new-id") }
+        runCurrent()
+
+        assertEquals("access", store.load("new-id")?.accessToken)
+        assertEquals(listOf("new-id"), accounts.state.value.map { it.account.id })
+
+        gate.complete(Unit)
+        signingOut.join()
+
         assertNull(store.load("new-id"))
         assertEquals(emptyList(), accounts.state.value)
     }

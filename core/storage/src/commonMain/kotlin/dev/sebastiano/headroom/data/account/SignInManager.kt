@@ -298,6 +298,10 @@ public class SignInManager(
         secondaryLock.withLock {
             val provider =
                 accounts.current().firstOrNull { it.account.id == accountId }?.account?.provider
+            // Remove the account from the repository first. Room waits for an in-flight quota
+            // refresh here, so no refresh can recreate credentials after the cleanup below.
+            // If repository removal fails, keep every credential intact and allow a safe retry.
+            accounts.removeAccount(accountId)
             if (provider != null && runtimeConnectors != null) {
                 val connector = runtimeConnectors.get(provider)
                 connector.removeAccount(accountId)
@@ -317,7 +321,6 @@ public class SignInManager(
                     namespace.legacyStorageId(accountId)?.let { store.delete(it) }
                 }
             }
-            accounts.removeAccount(accountId)
             if (accounts.current().isEmpty()) {
                 onAllSignedOut()
             }
