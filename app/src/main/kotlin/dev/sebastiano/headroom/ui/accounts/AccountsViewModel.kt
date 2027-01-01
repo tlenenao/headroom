@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.sebastiano.headroom.model.AccountState
+import dev.sebastiano.headroom.model.ExternalAccountState
+import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.model.Provider
 import dev.sebastiano.headroom.model.QuotaRepository
 import dev.sebastiano.headroom.signin.SignInController
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 /** One row of the accounts list. */
 @Immutable
@@ -29,6 +32,7 @@ data class AccountRow(
     val nickname: String? = null,
     /** The account is on the user's hub, for all their devices. */
     val isOnHub: Boolean = false,
+    val externalAccounts: List<ExternalAccountState> = emptyList(),
 ) {
     val name: String
         get() = nickname ?: provider.displayName
@@ -67,6 +71,10 @@ class AccountsViewModel(
     private val reorderAccounts: suspend (orderedIds: kotlin.collections.List<String>) -> Unit = {},
     /** Whether the accounts are on the user's hub. */
     isOnHub: Flow<Boolean> = flowOf(false),
+    private val externalAccountStates: StateFlow<List<ExternalAccountState>> = MutableStateFlow(emptyList()),
+    private val connectExternalAccount: suspend (ProviderId, String) -> Unit = { _, _ -> },
+    private val refreshExternalAccount: suspend (String) -> Unit = {},
+    private val removeExternalAccount: suspend (String) -> Unit = {},
 ) : ViewModel() {
     private val picking = MutableStateFlow(false)
 
@@ -80,7 +88,7 @@ class AccountsViewModel(
             all.map { it.toRow().copy(isOnHub = onHub) } to onHub
         }
 
-    val state: StateFlow<AccountsUiState> =
+    private val builtInState =
         combine(rows, isDemo, picking, signInController.state, again) {
                 (accounts, onHub),
                 demo,
@@ -89,15 +97,20 @@ class AccountsViewModel(
                 againFor ->
                 AccountsUiState(accounts, demo, step(pick, signIn, againFor), onHub)
             }
-            .stateIn(
-                viewModelScope,
-                SharingStarted.WhileSubscribed(STOP_TIMEOUT),
-                AccountsUiState(
-                    repository.accounts.value.map { it.toRow() },
-                    isDemo = false,
-                    step = step(picking.value, signInController.state.value, again.value),
-                ),
-            )
+
+    val state: StateFlow<AccountsUiState> =
+        combine(builtInState, externalAccountStates) { builtIn, external ->
+            builtIn.copy(externalAccounts = external)
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(STOP_TIMEOUT),
+            AccountsUiState(
+                repository.accounts.value.map { it.toRow() },
+                isDemo = false,
+                step = step(picking.value, signInController.state.value, again.value),
+                externalAccounts = externalAccountStates.value,
+            ),
+        )
 
     fun rename(accountId: String, name: String) {
         viewModelScope.launch { renameAccount(accountId, name) }
@@ -114,6 +127,21 @@ class AccountsViewModel(
 
     fun addAccount() {
         picking.value = true
+    }
+
+    /** Connects a new account through the generic external-provider lifecycle manager. */
+    fun connectPerplexityComputer() {
+        viewModelScope.launch {
+            connectExternalAccount(ProviderId("perplexity-computer"), UUID.randomUUID().toString())
+        }
+    }
+
+    fun refreshExternal(accountId: String) {
+        viewModelScope.launch { refreshExternalAccount(accountId) }
+    }
+
+    fun removeExternal(accountId: String) {
+        viewModelScope.launch { removeExternalAccount(accountId) }
     }
 
     fun pickProvider(provider: Provider) {

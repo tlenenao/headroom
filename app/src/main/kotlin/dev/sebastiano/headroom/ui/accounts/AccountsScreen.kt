@@ -96,6 +96,9 @@ data class AccountsActions(
     val onReorder: (orderedIds: List<String>) -> Unit,
     /** Says which of the hub's accounts it is, or null for another one, and if that is sure. */
     val onAnswerSameAccount: (accountId: String?, isSure: Boolean) -> Unit = { _, _ -> },
+    val onConnectPerplexityComputer: () -> Unit = {},
+    val onRefreshExternal: (String) -> Unit = {},
+    val onRemoveExternal: (String) -> Unit = {},
 )
 
 /**
@@ -263,6 +266,59 @@ private fun AccountList(state: AccountsUiState, actions: AccountsActions) {
                 onDropped = onDropped,
                 modifier = width,
             )
+            if (state.externalAccounts.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "External providers",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = width.padding(top = SECTION_SPACING),
+                    )
+                }
+                items(state.externalAccounts, key = { "external-${it.account.id}" }) { external ->
+                    Surface(
+                        modifier = width,
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) {
+                        androidx.compose.foundation.layout.Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = external.account.nickname ?: external.account.label,
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                text = external.snapshot?.planLabel ?: "Perplexity Computer",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            external.lastError?.let { error ->
+                                Text(
+                                    text = "Last refresh: ${error.name.lowercase()}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                androidx.compose.material3.TextButton(
+                                    onClick = { actions.onRefreshExternal(external.account.id) },
+                                ) { Text("Refresh") }
+                                androidx.compose.material3.TextButton(
+                                    onClick = { actions.onRemoveExternal(external.account.id) },
+                                ) { Text("Remove") }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Button(
+                    onClick = actions.onConnectPerplexityComputer,
+                    modifier = width,
+                ) {
+                    Text("Connect Perplexity Computer")
+                }
+            }
             item {
                 Button(
                     onClick = actions.onAddAccount,

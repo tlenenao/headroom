@@ -33,6 +33,8 @@ import dev.sebastiano.headroom.hub.client.HubController
 import dev.sebastiano.headroom.island.ResetIslandAccess
 import dev.sebastiano.headroom.model.AlertPreferences
 import dev.sebastiano.headroom.model.FakeQuotaRepository
+import dev.sebastiano.headroom.model.ExternalAccountState
+import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.model.InMemorySettingsRepository
 import dev.sebastiano.headroom.model.NoResets
 import dev.sebastiano.headroom.model.PromptDismissals
@@ -72,6 +74,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
@@ -155,6 +158,13 @@ class AppGraph(
     val updateHub: () -> Unit = {},
     /** Whether the accounts are on the user's hub, for all their devices. */
     private val isOnHub: Flow<Boolean> = flowOf(false),
+    /** Dynamically registered provider accounts, kept separate from built-in Provider values. */
+    val externalAccountStates: StateFlow<List<ExternalAccountState>> = MutableStateFlow(emptyList()),
+    /** Starts OAuth for a dynamically registered provider account. */
+    val connectExternalAccount: suspend (ProviderId, String) -> Unit = { _, _ -> },
+    /** Refreshes or permanently removes a dynamically registered provider account. */
+    val refreshExternalAccount: suspend (String) -> Unit = {},
+    val removeExternalAccount: suspend (String) -> Unit = {},
 ) {
     /** The resets of every account, read through the reset provider. */
     val resets: ResetCenter =
@@ -217,6 +227,10 @@ class AppGraph(
                 removeAccount = removeAccount,
                 reorderAccounts = reorderAccounts,
                 isOnHub = isOnHub,
+                externalAccountStates = externalAccountStates,
+                connectExternalAccount = connectExternalAccount,
+                refreshExternalAccount = refreshExternalAccount,
+                removeExternalAccount = removeExternalAccount,
             )
         }
     }
@@ -350,6 +364,16 @@ class AppGraph(
                 confirmResets = { ids -> data?.hub?.confirmResets(ids) },
                 updateHub = { data?.hub?.link?.updating?.start() },
                 isOnHub = isOnHub,
+                externalAccountStates = data?.externalAccountStates ?: MutableStateFlow(emptyList()),
+                connectExternalAccount = { providerId, accountId ->
+                    data?.externalAccounts?.signIn(providerId, accountId)
+                        ?: error("External account sign-in is unavailable")
+                },
+                refreshExternalAccount = { accountId ->
+                    data?.externalAccounts?.refresh(accountId)
+                        ?: error("External account refresh is unavailable")
+                },
+                removeExternalAccount = { accountId -> data?.externalAccounts?.removeAccount(accountId) },
             )
         }
 
