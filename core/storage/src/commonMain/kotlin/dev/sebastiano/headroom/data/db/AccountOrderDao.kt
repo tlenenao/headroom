@@ -10,7 +10,7 @@ import androidx.room3.Transaction
 @Dao
 public interface AccountOrderDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    public suspend fun insertAccount(account: AccountEntity)
+    public suspend fun insertAccount(account: AccountEntity): Long
 
     @Query("SELECT COALESCE(MAX(position) + 1, 0) FROM accounts")
     public suspend fun nextPosition(): Int
@@ -53,9 +53,8 @@ public interface AccountOrderDao {
 
     /** Adds the account at the end of the list, unless it is already there. */
     @Transaction
-    public suspend fun insertAccountLast(account: AccountEntity) {
-        insertAccount(account.copy(position = nextPosition()))
-    }
+    public suspend fun insertAccountLast(account: AccountEntity): Boolean =
+        insertAccount(account.copy(position = nextPosition())) != -1L
 
     /**
      * Puts the accounts in [orderedIds] first, in that order. Accounts it does not list, such as

@@ -71,6 +71,30 @@ class RoomExternalAccountsRepositoryTest {
     }
 
     @Test
+    fun `adding an external account cannot overwrite an existing account id`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val repo = RoomExternalAccountsRepository(db.quotaDao(), db.accountOrderDao(), backgroundScope)
+            db.accountOrderDao().insertAccountLast(
+                AccountEntity(
+                    id = "shared-id",
+                    provider = Provider.Claude.id,
+                    label = "claude@example.test",
+                    planLabel = null,
+                    fetchedAtEpochMs = null,
+                    lastError = null,
+                ),
+            )
+            assertTrue(
+                runCatching {
+                    repo.addAccount(ExternalAccount("shared-id", ProviderId("community-provider"), "external@example.test"))
+                }.isFailure,
+            )
+            val stored = db.quotaDao().account("shared-id")
+            assertEquals(Provider.Claude.id, stored?.provider)
+            assertEquals("claude@example.test", stored?.label)
+        }
+
+    @Test
     fun `external repository rejects built in provider identities and built in account mutations`() = runTest(UnconfinedTestDispatcher()) {
         val repo = RoomExternalAccountsRepository(db.quotaDao(), db.accountOrderDao(), backgroundScope)
         assertTrue(runCatching {

@@ -38,7 +38,7 @@ public class RoomExternalAccountsRepository(
 
     override suspend fun addAccount(account: ExternalAccount) {
         require(Provider.fromId(account.providerId.value) == null)
-        order.insertAccountLast(
+        check(order.insertAccountLast(
             AccountEntity(
                 id = account.id,
                 provider = account.providerId.value,
@@ -49,10 +49,7 @@ public class RoomExternalAccountsRepository(
                 isEnabled = account.isEnabled,
                 isDefault = false,
             ),
-        )
-        require(order.account(account.id)?.provider == account.providerId.value) {
-            "Account id is already used by another provider"
-        }
+        )) { "Account id is already used by another provider" }
     }
 
     override suspend fun removeAccount(accountId: String) {
