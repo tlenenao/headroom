@@ -9,6 +9,10 @@ import dev.sebastiano.headroom.data.db.RoomExternalAccountsRepository
 import dev.sebastiano.headroom.data.db.RoomExternalQuotaRepository
 import dev.sebastiano.headroom.data.db.inMemoryDatabase
 import dev.sebastiano.headroom.model.ProviderId
+import dev.sebastiano.headroom.model.QuotaWindow
+import dev.sebastiano.headroom.model.WindowKind
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
 import dev.sebastiano.headroom.quota.ProviderCredentials
 import dev.sebastiano.headroom.quota.ProviderQuotaFetcher
 import dev.sebastiano.headroom.quota.ProviderQuotaFetcherRegistry
@@ -44,10 +48,11 @@ class ExternalAccountManagerTest {
                 )
             },
         )
+        var quotaResult: ProviderQuotaResult =
+            ProviderQuotaResult.Failure(QuotaErrorKind.Unknown, "temporary failure")
         val fetcher = object : ProviderQuotaFetcher {
             override val providerId = providerId
-            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult =
-                ProviderQuotaResult.Failure(QuotaErrorKind.Unknown, credentials.accountId.orEmpty())
+            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult = quotaResult
         }
         val authRegistry = ExternalProviderAuthConnectorRegistry()
         val quotaRegistry = ProviderQuotaFetcherRegistry()
@@ -65,7 +70,29 @@ class ExternalAccountManagerTest {
         val account = manager.signIn(providerId, "account-1")
         assertEquals("remote-account-1", account.label)
         assertEquals("account-1", accounts.accounts.value.single().id)
-        assertEquals("remote-account-1", (manager.refresh("account-1") as ProviderQuotaResult.Failure).message)
+        assertEquals("temporary failure", (manager.refresh("account-1") as ProviderQuotaResult.Failure).message)
+        val fetchedAt = Instant.parse("2027-01-01T12:00:00Z")
+        quotaResult = ProviderQuotaResult.Success(
+            dev.sebastiano.headroom.quota.ProviderQuotaSnapshot(
+                providerId = providerId,
+                accountId = "account-1",
+                planLabel = "Community Pro",
+                windows = listOf(
+                    QuotaWindow(
+                        id = "weekly",
+                        label = "Weekly",
+                        kind = WindowKind.Weekly,
+                        usedPercent = 37.0,
+                        resetsAt = fetchedAt.plus(7.days),
+                        length = 7.days,
+                    ),
+                ),
+                fetchedAt = fetchedAt,
+            ),
+        )
+        manager.refresh("account-1")
+        assertEquals("Community Pro", quotas.accounts.value.single().snapshot?.planLabel)
+        assertEquals(37.0, quotas.accounts.value.single().snapshot?.windows?.single()?.usedPercent)
         assertEquals("secret-token", credentialStore.load(providerId, "account-1")?.accessToken)
 
         manager.removeAccount("account-1")
