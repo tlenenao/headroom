@@ -304,6 +304,16 @@ private fun AccountList(state: AccountsUiState, actions: AccountsActions) {
                                     )
                                 }
                             }
+                            val providerAvailable = state.externalProviders.any {
+                                it.providerId == external.account.providerId
+                            }
+                            if (!providerAvailable) {
+                                Text(
+                                    text = "Provider unavailable — reinstall or re-enable its connector to refresh this account.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
                             external.lastError?.let { error ->
                                 Text(
                                     text = "Last refresh: ${error.name.lowercase()}",
@@ -313,6 +323,7 @@ private fun AccountList(state: AccountsUiState, actions: AccountsActions) {
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 androidx.compose.material3.TextButton(
+                                    enabled = providerAvailable && external.account.isEnabled,
                                     onClick = { actions.onRefreshExternal(external.account.id) },
                                 ) { Text("Refresh") }
                                 androidx.compose.material3.TextButton(
