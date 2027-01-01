@@ -96,7 +96,7 @@ class DataGraphMoveTest {
 
         assertEquals(replacementAuth, removed?.auth)
         assertEquals(null, graph.providerRuntime.getById(Provider.Claude.id))
-        assertEquals(persisted?.accessToken, graph.tokenStore.load(Provider.Claude, "dynamic-account")?.accessToken)
+        assertEquals(persisted?.accessToken, graph.tokenStore.load("dynamic-account")?.accessToken)
     }
 
     @Test
