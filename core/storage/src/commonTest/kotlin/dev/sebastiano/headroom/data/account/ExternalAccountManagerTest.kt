@@ -4,6 +4,7 @@ import dev.sebastiano.headroom.auth.ExternalProviderAuthConnector
 import dev.sebastiano.headroom.auth.ExternalProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.ExternalProviderAuthenticator
 import dev.sebastiano.headroom.auth.ExternalStoredCredential
+import dev.sebastiano.headroom.auth.ExternalCredentialStore
 import dev.sebastiano.headroom.auth.InMemoryExternalCredentialStore
 import dev.sebastiano.headroom.data.db.RoomExternalAccountsRepository
 import dev.sebastiano.headroom.data.db.RoomExternalQuotaRepository
@@ -31,6 +32,74 @@ class ExternalAccountManagerTest {
 
     @AfterTest
     fun tearDown() = db.close()
+
+    @Test
+    fun `provider account removal can be retried after a credential deletion failure`() = runTest(UnconfinedTestDispatcher()) {
+        val providerId = ProviderId("community-provider")
+        val backingStore = InMemoryExternalCredentialStore()
+        val auth = ExternalProviderAuthConnector(
+            providerId,
+            backingStore,
+            ExternalProviderAuthenticator { accountId ->
+                ExternalStoredCredential(
+                    providerId = providerId,
+                    accountId = accountId,
+                    accessToken = "secret-$accountId",
+                )
+            },
+        )
+        val quotaFetcher = object : ProviderQuotaFetcher {
+            override val providerId = providerId
+            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult =
+                ProviderQuotaResult.Failure(QuotaErrorKind.Unknown, "not used")
+        }
+        val runtimes = ProviderRuntimeRegistry(
+            dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry(),
+            QuotaFetchers(emptyList()),
+        )
+        runtimes.registerExternal(auth, quotaFetcher)
+        val accounts = RoomExternalAccountsRepository(db.quotaDao(), db.accountOrderDao(), backgroundScope)
+        val quotas = RoomExternalQuotaRepository(db.quotaDao(), backgroundScope)
+        val manager = ExternalAccountManager(accounts, runtimes, quotas, object : ExternalCredentialStore {
+            var failOnce = true
+
+            override suspend fun load(providerId: ProviderId, accountId: String): ExternalStoredCredential? =
+                backingStore.load(providerId, accountId)
+
+            override suspend fun save(
+                credential: ExternalStoredCredential,
+                expectedRevision: Long?,
+            ): ExternalStoredCredential? = backingStore.save(credential, expectedRevision)
+
+            override suspend fun delete(
+                providerId: ProviderId,
+                accountId: String,
+                expectedRevision: Long,
+            ): Boolean {
+                if (accountId == "account-2" && failOnce) {
+                    failOnce = false
+                    error("simulated secure-store failure")
+                }
+                return backingStore.delete(providerId, accountId, expectedRevision)
+            }
+        })
+
+        listOf("account-1", "account-2", "account-3").forEach { manager.signIn(providerId, it) }
+        runtimes.unregister(providerId)
+
+        assertEquals(true, runCatching { manager.removeProviderAccounts(providerId) }.isFailure)
+        assertEquals(listOf("account-2", "account-3"), accounts.accounts.value.map { it.id })
+        assertNull(backingStore.load(providerId, "account-1"))
+        assertEquals("secret-account-2", backingStore.load(providerId, "account-2")?.accessToken)
+
+        // The operation is intentionally idempotent: retry finishes the remaining accounts.
+        manager.removeProviderAccounts(providerId)
+        assertEquals(emptyList(), accounts.accounts.value)
+        listOf("account-1", "account-2", "account-3").forEach { accountId ->
+            assertNull(backingStore.load(providerId, accountId))
+            assertEquals(emptyList(), quotas.history(accountId, "weekly").first())
+        }
+    }
 
     @Test
     fun `manager coordinates sign in refresh and local account removal`() = runTest(UnconfinedTestDispatcher()) {
