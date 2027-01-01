@@ -48,8 +48,12 @@ public class ExternalProviderAuthConnector(
     /** Returns a usable credential, refreshing it when a refresh integration is configured. */
     public suspend fun validate(accountId: String): ExternalStoredCredential {
         require(accountId.isNotBlank()) { "An account id is required" }
+        val current = store.load(providerId, accountId)
+            ?: throw AuthException.NotSignedIn(accountId)
+        requireIdentity(current, accountId)
+        if (!current.isExpired(kotlin.time.Clock.System.now())) return current
         val provider = credentialProvider
-            ?: throw AuthException.SignInFailed("No external credential refresh integration is configured")
+            ?: throw AuthException.SignInExpired(accountId)
         return provider.validCredential(providerId, accountId).also { requireIdentity(it, accountId) }
     }
 
