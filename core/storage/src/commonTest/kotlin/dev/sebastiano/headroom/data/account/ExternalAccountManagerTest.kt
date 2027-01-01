@@ -90,11 +90,15 @@ class ExternalAccountManagerTest {
                 fetchedAt = fetchedAt,
             ),
         )
+        manager.setAccountEnabled("account-1", false)
+        assertEquals(emptyMap(), manager.refreshEnabledAccounts())
+        manager.setAccountEnabled("account-1", true)
         val batchResults = manager.refreshEnabledAccounts()
         assertEquals("account-1", batchResults.keys.single())
-        assertEquals(ProviderQuotaResult.Success(
-            (batchResults.getValue("account-1") as ProviderQuotaResult.Success).snapshot,
-        ), batchResults.getValue("account-1"))
+        assertEquals(
+            "Community Pro",
+            (batchResults.getValue("account-1") as ProviderQuotaResult.Success).snapshot.planLabel,
+        )
         assertEquals("Community Pro", quotas.accounts.value.single().snapshot?.planLabel)
         assertEquals(37.0, quotas.accounts.value.single().snapshot?.windows?.single()?.usedPercent)
         assertEquals("secret-token", credentialStore.load(providerId, "account-1")?.accessToken)
