@@ -160,7 +160,7 @@ public class SignInManager(
     private suspend fun validateApiKey(tokens: TokenSet): QuotaSnapshot? {
         if (tokens.kind != CredentialKind.ApiKey) return null
         val fetcher =
-            runtimeConnectors?.get(tokens.provider)?.quotaFetcher
+            runtimeConnectors?.getById(tokens.provider.id)?.quotaFetcher
                 ?: fetchers?.getOrNull(tokens.provider)
                 ?: return null
         return when (
@@ -285,8 +285,8 @@ public class SignInManager(
         tokens: TokenSet,
         expectedRevision: Long?,
     ): StoredCredential? {
-        runtimeConnectors?.let { registry ->
-            return registry[tokens.provider].persist(accountId, tokens, expectedRevision)
+        runtimeConnectors?.getById(tokens.provider.id)?.let { connector ->
+            return connector.persist(accountId, tokens, expectedRevision)
         }
         authConnectors?.let { registry ->
             return registry.get(tokens.provider).persist(accountId, tokens, expectedRevision)
@@ -302,13 +302,7 @@ public class SignInManager(
             // refresh here, so no refresh can recreate credentials after the cleanup below.
             // If repository removal fails, keep every credential intact and allow a safe retry.
             accounts.removeAccount(accountId)
-            if (provider != null && runtimeConnectors != null) {
-                val connector = runtimeConnectors.get(provider)
-                connector.removeAccount(accountId)
-                linkedCredentialNamespaces.forEach { namespace ->
-                    connector.removeLinked(accountId, namespace)
-                }
-            } else if (provider != null && authConnectors != null) {
+            if (provider != null && authConnectors != null) {
                 val connector = authConnectors.get(provider)
                 connector.removeAccount(accountId)
                 linkedCredentialNamespaces.forEach { namespace ->

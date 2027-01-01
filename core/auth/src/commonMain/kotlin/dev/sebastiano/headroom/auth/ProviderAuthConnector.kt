@@ -156,7 +156,7 @@ public class ProviderAuthConnector(
         val credential = restoreLinked(parentAccountId, namespace)
             ?: throw AuthException.NotSignedIn(namespace.storageId(parentAccountId))
         val id = credential.accountId
-        return credentials.validCredential(id).also(::requireOwnedCredential)
+        return credentials.validCredential(id, provider).also(::requireOwnedCredential)
     }
 
     /** Deletes only the selected linked credential, including its legacy alias if present. */
@@ -210,6 +210,9 @@ public class ProviderAuthConnectorRegistry(connectors: List<ProviderAuthConnecto
             ?: throw NoSuchElementException("No authentication connector for ${provider.id}")
 
     public fun getById(id: String): ProviderAuthConnector? = byId[id]
+
+    /** Removes a registration without deleting any persisted account credentials. */
+    public fun unregister(id: String): ProviderAuthConnector? = byId.remove(id)
 
     public fun all(): List<ProviderAuthConnector> = byId.values.toList()
 }

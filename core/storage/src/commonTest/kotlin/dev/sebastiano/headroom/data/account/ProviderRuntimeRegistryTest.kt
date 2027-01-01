@@ -85,6 +85,10 @@ class ProviderRuntimeRegistryTest {
         assertSame(connector, registry[Provider.Claude].auth)
         assertSame(fetcher, registry[Provider.Claude].quotaFetcher)
         assertEquals(listOf(Provider.Claude.id), registry.all().map { it.provider.id })
+
+        assertSame(connector, auth.unregister(Provider.Claude.id))
+        assertEquals(null, registry.getById(Provider.Claude.id))
+        assertEquals(emptyList(), registry.all())
     }
 
     @Test
