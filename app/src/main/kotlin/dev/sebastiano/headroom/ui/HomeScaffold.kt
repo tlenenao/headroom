@@ -502,6 +502,7 @@ private fun ListDetailPanes(
     onRemoveExternalAccount: suspend (String) -> Unit = {},
     onReconnectExternalAccount: suspend (String) -> Unit = {},
     onSetExternalAccountEnabled: suspend (String, Boolean) -> Unit = { _, _ -> },
+    onRenameExternalAccount: suspend (String, String?) -> Unit = { _, _ -> },
     externalQuotaHistory: (String, String) -> Flow<List<UsagePoint>> = { _, _ -> kotlinx.coroutines.flow.flowOf(emptyList()) },
     detailOrigin: String = "",
     list: @Composable (shared: SharedElements?, twoPanes: Boolean) -> Unit,
