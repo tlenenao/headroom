@@ -183,3 +183,16 @@ explicites et couvrir les conflits CAS et les erreurs de stockage.
 - Tests/build/CI non exécutés pendant cette tranche.
 
 **Prochaine tâche :** compléter la migration legacy en lecture/restauration sans sign-in interactif, puis ajouter les états de compte actif/inactif et les règles de sélection déterministe au niveau repository/runtime.
+
+
+### Migration opportuniste des credentials liés à la restauration
+
+- `restoreLinked` tente désormais d'abord l'identifiant canonique. Si seul l'ancien identifiant existe, il valide son provider et son ownership, puis migre le credential vers la clé canonique sans demander de nouveau sign-in.
+- La migration utilise un CAS avec révision attendue nulle. En cas de course avec une nouvelle connexion, seul le gagnant retire l'ancienne clé ; le perdant relit la valeur canonique gagnante et ne supprime jamais le credential legacy concurrent.
+- La suppression legacy n'intervient qu'après une écriture canonique réussie. Les données de credential et leur identité provider sont préservées.
+- Tests ajoutés : migration legacy lors d'une restauration et refus de suppression d'un credential qui revendique un autre parent.
+- Fichiers : `ProviderAuthConnector.kt`, `ProviderAuthConnectorTest.kt`.
+- Commits : `dfadadf1`, `956b4c62`.
+- Tests/build/CI non exécutés.
+
+**Prochaine tâche :** couvrir explicitement les courses de migration et de sign-in, puis intégrer le statut actif/inactif des comptes dans le repository et dans la sélection des comptes à synchroniser.
