@@ -84,3 +84,22 @@ et credentials secondaires sans exposer de secrets ni casser les sessions WebVie
 de sessions liées, avec identité de compte parent, refresh ciblé, suppression atomique avec le
 compte principal et tests d'isolation. Puis intégrer l'état d'activation/désactivation des comptes
 au repository sans perdre l'historique ni les fenêtres de quota.
+
+
+### Raccordement final du flux de validation des identifiants
+
+- La validation réelle des clés API dans `SignInManager` passe maintenant par le fetcher exposé
+  par le connecteur runtime, avant le stockage du secret. Le chemin de compatibilité historique
+  reste disponible hors runtime.
+- Les sign-ins secondaires ZCode et Cursor utilisent déjà le même chemin de persistance runtime
+  par identifiant de credential dérivé ; leur suppression est également routée par le runtime
+  lors du sign-out du compte parent.
+- Le runtime est maintenant le point de résolution partagé pour : méthodes de connexion,
+  persistance CAS, validation API key, restauration, refresh explicite, quotas et suppression.
+- Test de cycle de vie multi-comptes ajouté sur deux sessions Muse Web du même fournisseur.
+- Commit : `1ac445d444338d6afe100432586171c9df215a97`.
+- Tests et CI toujours différés à la fin de la phase d'intégration, comme demandé.
+
+**Prochaine tâche d'architecture :** retirer les dernières dépendances de compatibilité au niveau
+du graphe applicatif, puis ajouter une abstraction générique de credentials liés (aujourd'hui
+ZCode/Cursor) avec parent account id, namespace stable, ownership check et suppression groupée.
