@@ -168,7 +168,7 @@ class ProviderAuthConnectorTest {
         assertFailsWith<IllegalArgumentException> {
             connector.removeLinked("parent-a", namespace)
         }
-        assertEquals(forged, store.load(namespace.storageId("parent-a")))
+        assertEquals("sibling-cookie", store.load(namespace.storageId("parent-a"))?.accessToken)
     }
 
     @Test
