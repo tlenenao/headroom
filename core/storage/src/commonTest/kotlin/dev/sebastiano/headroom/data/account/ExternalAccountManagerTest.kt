@@ -6,6 +6,7 @@ import dev.sebastiano.headroom.auth.ExternalProviderAuthenticator
 import dev.sebastiano.headroom.auth.ExternalStoredCredential
 import dev.sebastiano.headroom.auth.InMemoryExternalCredentialStore
 import dev.sebastiano.headroom.data.db.RoomExternalAccountsRepository
+import dev.sebastiano.headroom.data.db.RoomExternalQuotaRepository
 import dev.sebastiano.headroom.data.db.inMemoryDatabase
 import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.quota.ProviderCredentials
@@ -58,7 +59,8 @@ class ExternalAccountManagerTest {
         )
         runtimes.registerExternal(auth, fetcher)
         val accounts = RoomExternalAccountsRepository(db.quotaDao(), db.accountOrderDao(), backgroundScope)
-        val manager = ExternalAccountManager(accounts, runtimes)
+        val quotas = RoomExternalQuotaRepository(db.quotaDao(), backgroundScope)
+        val manager = ExternalAccountManager(accounts, runtimes, quotas)
 
         val account = manager.signIn(providerId, "account-1")
         assertEquals("remote-account-1", account.label)

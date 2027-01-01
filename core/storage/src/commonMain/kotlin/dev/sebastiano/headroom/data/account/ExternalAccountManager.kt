@@ -3,6 +3,9 @@ package dev.sebastiano.headroom.data.account
 import dev.sebastiano.headroom.auth.ExternalStoredCredential
 import dev.sebastiano.headroom.model.ExternalAccount
 import dev.sebastiano.headroom.model.ExternalAccountsRepository
+import dev.sebastiano.headroom.model.ExternalQuotaRepository
+import dev.sebastiano.headroom.model.ExternalQuotaSnapshot
+import dev.sebastiano.headroom.model.QuotaErrorKind
 import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.quota.ProviderQuotaResult
 
@@ -13,6 +16,7 @@ import dev.sebastiano.headroom.quota.ProviderQuotaResult
 public class ExternalAccountManager(
     private val accounts: ExternalAccountsRepository,
     private val runtimes: ProviderRuntimeRegistry,
+    private val quotas: ExternalQuotaRepository,
 ) {
     /** Signs in, then publishes the account in the persistent account catalogue. */
     public suspend fun signIn(providerId: ProviderId, accountId: String): ExternalAccount {
@@ -41,7 +45,25 @@ public class ExternalAccountManager(
             ?: error("External account does not exist: $accountId")
         val runtime = runtimes.getExternalRuntimeById(account.providerId)
             ?: error("No complete external runtime is installed for ${account.providerId}")
-        return runtime.fetchQuota(accountId)
+        return when (val result = runtime.fetchQuota(accountId)) {
+            is ProviderQuotaResult.Success -> {
+                quotas.storeSnapshot(
+                    ExternalQuotaSnapshot(
+                        providerId = result.snapshot.providerId,
+                        accountId = result.snapshot.accountId,
+                        planLabel = result.snapshot.planLabel,
+                        windows = result.snapshot.windows,
+                        fetchedAt = result.snapshot.fetchedAt,
+                        balance = result.snapshot.balance,
+                    ),
+                )
+                result
+            }
+            is ProviderQuotaResult.Failure -> {
+                quotas.recordFailure(accountId, result.kind)
+                result
+            }
+        }
     }
 
     /** Removes local credentials and metadata. This does not claim remote token revocation. */
