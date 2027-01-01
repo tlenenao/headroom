@@ -124,7 +124,7 @@ public class ProviderAuthConnector(
         // successful writer may remove the legacy value; a losing migration reads the winner.
         val migrated = store.save(legacy.copy(accountId = canonicalId), expectedRevision = null)
         if (migrated != null) {
-            store.delete(legacyId)
+            store.delete(legacyId, legacy.revision)
             return migrated
         }
         return store.loadForSure(canonicalId)?.also {
