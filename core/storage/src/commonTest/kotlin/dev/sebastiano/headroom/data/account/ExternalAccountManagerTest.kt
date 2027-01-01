@@ -37,6 +37,46 @@ class ExternalAccountManagerTest {
     fun tearDown() = db.close()
 
     @Test
+    fun `refresh state remains visible until the provider fetch finishes`() = runTest(UnconfinedTestDispatcher()) {
+        val providerId = ProviderId("community-provider")
+        val credentials = InMemoryExternalCredentialStore()
+        val auth = ExternalProviderAuthConnector(
+            providerId,
+            credentials,
+            ExternalProviderAuthenticator { accountId ->
+                ExternalStoredCredential(providerId, accountId, "secret-token")
+            },
+        )
+        val fetchStarted = CompletableDeferred<Unit>()
+        val finishFetch = CompletableDeferred<Unit>()
+        val fetcher = object : ProviderQuotaFetcher {
+            override val providerId = providerId
+            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult {
+                fetchStarted.complete(Unit)
+                finishFetch.await()
+                return ProviderQuotaResult.Failure(QuotaErrorKind.Network, "retry later")
+            }
+        }
+        val runtimes = ProviderRuntimeRegistry(
+            dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry(),
+            QuotaFetchers(emptyList()),
+        )
+        runtimes.registerExternal(auth, fetcher)
+        val accounts = RoomExternalAccountsRepository(db.quotaDao(), db.accountOrderDao(), backgroundScope)
+        val quotas = RoomExternalQuotaRepository(db.quotaDao(), backgroundScope)
+        val manager = ExternalAccountManager(accounts, runtimes, quotas)
+
+        manager.signIn(providerId, "account-1")
+        val pending = async { manager.refresh("account-1") }
+        fetchStarted.await()
+
+        assertEquals(setOf("account-1"), manager.refreshingAccountIds.value)
+        finishFetch.complete(Unit)
+        pending.await()
+        assertEquals(emptySet(), manager.refreshingAccountIds.value)
+    }
+
+    @Test
     fun `provider account removal can be retried after a credential deletion failure`() = runTest(UnconfinedTestDispatcher()) {
         val providerId = ProviderId("community-provider")
         val backingStore = InMemoryExternalCredentialStore()
