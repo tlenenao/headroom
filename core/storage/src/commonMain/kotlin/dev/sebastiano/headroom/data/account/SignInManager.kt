@@ -126,7 +126,10 @@ public class SignInManager(
      */
     private suspend fun validateApiKey(tokens: TokenSet): QuotaSnapshot? {
         if (tokens.kind != CredentialKind.ApiKey) return null
-        val fetcher = fetchers?.getOrNull(tokens.provider) ?: return null
+        val fetcher =
+            runtimeConnectors?.get(tokens.provider)?.quotaFetcher
+                ?: fetchers?.getOrNull(tokens.provider)
+                ?: return null
         return when (
             val result = fetcher.fetch(ProviderCredentials(accessToken = tokens.accessToken))
         ) {
