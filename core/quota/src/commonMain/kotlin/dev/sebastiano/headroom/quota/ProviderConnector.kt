@@ -71,7 +71,8 @@ public class ProviderConnectorRegistry(connectors: List<ProviderConnector> = emp
         byId[id] = connector
     }
 
-    public fun unregister(id: String): ProviderConnector? = unregister(ProviderId(id))
+    public fun unregister(id: String): ProviderConnector? =
+        ProviderId.parseOrNull(id)?.let(::unregister)
 
     /** Removes a registration without deleting any persisted account credentials. */
     public fun unregister(id: ProviderId): ProviderConnector? {
@@ -83,7 +84,8 @@ public class ProviderConnectorRegistry(connectors: List<ProviderConnector> = emp
     public operator fun get(provider: Provider): ProviderConnector =
         byProvider[provider] ?: throw NoSuchElementException("No connector for ${provider.id}")
 
-    public fun getById(id: String): ProviderConnector? = getById(ProviderId(id))
+    public fun getById(id: String): ProviderConnector? =
+        ProviderId.parseOrNull(id)?.let(::getById)
 
     /** Typed lookup avoids reparsing an already validated provider identity. */
     public fun getById(id: ProviderId): ProviderConnector? = byId[id]

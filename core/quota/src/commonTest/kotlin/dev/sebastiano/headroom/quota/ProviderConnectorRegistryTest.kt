@@ -38,6 +38,7 @@ class ProviderConnectorRegistryTest {
         assertNull(registry.getOrNull(Provider.MuseWeb))
         assertSame(museCode, registry[Provider.Muse])
         assertNull(registry.unregister("missing"))
+        assertNull(registry.unregister("not a valid id"))
 
         val replacement = TestConnector(Provider.MuseWeb)
         registry.register(replacement)

@@ -50,6 +50,10 @@ public value class ProviderId(public val value: String) {
 
     public companion object {
         private val ID_PATTERN = Regex("[a-z0-9]+(?:-[a-z0-9]+)*")
+
+        /** Parses an untrusted persisted or external id without throwing on invalid input. */
+        public fun parseOrNull(value: String): ProviderId? =
+            if (ID_PATTERN.matches(value)) ProviderId(value) else null
     }
 }
 
