@@ -24,6 +24,8 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 
@@ -270,6 +272,49 @@ class ExternalAccountManagerTest {
         assertNull(backingStore.load(providerId, "account-1"))
         assertEquals(emptyList(), accounts.accounts.value)
         assertEquals(emptyList(), quotas.history("account-1", "weekly").first())
+    }
+
+
+
+    @Test
+    fun `removal waits for in-flight sign in and prevents account resurrection`() = runTest(UnconfinedTestDispatcher()) {
+        val providerId = ProviderId("community-provider")
+        val store = InMemoryExternalCredentialStore()
+        val authenticationStarted = CompletableDeferred<Unit>()
+        val finishAuthentication = CompletableDeferred<Unit>()
+        val auth = ExternalProviderAuthConnector(
+            providerId,
+            store,
+            ExternalProviderAuthenticator { accountId ->
+                authenticationStarted.complete(Unit)
+                finishAuthentication.await()
+                ExternalStoredCredential(providerId, accountId, "secret-$accountId")
+            },
+        )
+        val fetcher = object : ProviderQuotaFetcher {
+            override val providerId = providerId
+            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult =
+                ProviderQuotaResult.Failure(QuotaErrorKind.Unknown, "not used")
+        }
+        val runtimes = ProviderRuntimeRegistry(
+            dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry(),
+            QuotaFetchers(emptyList()),
+        )
+        runtimes.registerExternal(auth, fetcher)
+        val accounts = RoomExternalAccountsRepository(db.quotaDao(), db.accountOrderDao(), backgroundScope)
+        val quotas = RoomExternalQuotaRepository(db.quotaDao(), backgroundScope)
+        val manager = ExternalAccountManager(accounts, runtimes, quotas, store)
+
+        val signIn = async { manager.signIn(providerId, "account-race") }
+        authenticationStarted.await()
+        val removal = async { manager.removeAccount("account-race") }
+        finishAuthentication.complete(Unit)
+
+        signIn.await()
+        removal.await()
+
+        assertNull(store.load(providerId, "account-race"))
+        assertEquals(emptyList(), accounts.accounts.value)
     }
 
 

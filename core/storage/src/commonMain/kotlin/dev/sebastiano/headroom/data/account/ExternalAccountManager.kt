@@ -10,6 +10,8 @@ import dev.sebastiano.headroom.model.QuotaErrorKind
 import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.quota.ProviderQuotaResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Coordinates persisted external account metadata with the installed authentication/quota runtime.
@@ -21,8 +23,13 @@ public class ExternalAccountManager(
     private val quotas: ExternalQuotaRepository,
     private val credentials: ExternalCredentialStore? = null,
 ) {
+    // Serialize account creation and permanent deletion so a late sign-in cannot resurrect a
+    // credential or catalogue row after the user has removed that account.
+    private val lifecycleMutex = Mutex()
+
     /** Signs in, then publishes the account in the persistent account catalogue. */
-    public suspend fun signIn(providerId: ProviderId, accountId: String): ExternalAccount {
+    public suspend fun signIn(providerId: ProviderId, accountId: String): ExternalAccount =
+        lifecycleMutex.withLock {
         require(accountId.isNotBlank()) { "Account id cannot be blank" }
         val runtime = runtimes.getExternalRuntimeById(providerId)
             ?: error("No complete external runtime is installed for $providerId")
@@ -39,7 +46,7 @@ public class ExternalAccountManager(
             runtime.removeAccount(accountId)
             throw failure
         }
-        return account
+        account
     }
 
     /** Fetches fresh quota for a persisted account using its provider's validated credentials. */
@@ -70,8 +77,8 @@ public class ExternalAccountManager(
     }
 
     /** Removes local credentials and metadata. This does not claim remote token revocation. */
-    public suspend fun removeAccount(accountId: String) {
-        val account = accounts.accounts.value.firstOrNull { it.id == accountId } ?: return
+    public suspend fun removeAccount(accountId: String) = lifecycleMutex.withLock {
+        val account = accounts.accounts.value.firstOrNull { it.id == accountId } ?: return@withLock
         val runtime = runtimes.getExternalRuntimeById(account.providerId)
         if (runtime != null) {
             val removed = runtime.removeAccount(accountId)
