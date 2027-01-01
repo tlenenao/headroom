@@ -103,3 +103,22 @@ au repository sans perdre l'historique ni les fenêtres de quota.
 **Prochaine tâche d'architecture :** retirer les dernières dépendances de compatibilité au niveau
 du graphe applicatif, puis ajouter une abstraction générique de credentials liés (aujourd'hui
 ZCode/Cursor) avec parent account id, namespace stable, ownership check et suppression groupée.
+
+
+### Fondation de l'identité générique des credentials liés
+
+- HEAD de départ vérifié : `94cc367ff854e2dcc294f93da8f4fcc7b2b07e96`, branche exclusive `feature/consumer-ai-subscription-monitoring`.
+- Ajout de `LinkedCredentialNamespace` dans `core:auth` : namespace applicatif stable,
+  identifiant canonique à longueur délimitée (sans collision liée aux séparateurs) et alias
+  historique facultatif pour préparer la migration des identifiants existants.
+- Le namespace ne dépend ni du nom affiché ni d'une classe de provider. Sa représentation
+  textuelle n'expose aucun secret.
+- Tests communs ajoutés pour l'isolation des namespaces, les identifiants parent ambigus,
+  les alias historiques et le rejet des identifiants instables.
+- Cette tranche pose le contrat d'identité ; le raccordement au stockage et le remplacement
+  effectif des chemins ZCode/Cursor dans `SignInManager` restent à faire. Ne pas considérer
+  les credentials liés comme migrés ou entièrement génériques à ce stade.
+
+**Prochaine tâche concrète :** intégrer `LinkedCredentialNamespace` à `SignInManager` et au
+runtime : lecture canonique avec fallback legacy, validation du parent/provider, persistance CAS,
+suppression ciblée et suppression groupée avec le compte parent.
