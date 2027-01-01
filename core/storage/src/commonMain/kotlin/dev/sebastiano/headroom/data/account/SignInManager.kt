@@ -278,14 +278,17 @@ public class SignInManager(
         secondaryLock.withLock {
             val provider =
                 accounts.current().firstOrNull { it.account.id == accountId }?.account?.provider
-            if (provider != null && (runtimeConnectors != null || authConnectors != null)) {
-                val removeCredential: suspend (String) -> Unit =
-                    runtimeConnectors?.get(provider)?.let { connector -> connector::removeAccount }
-                        ?: authConnectors!!.get(provider)::removeAccount
-                removeCredential(accountId)
+            if (provider != null && runtimeConnectors != null) {
+                val connector = runtimeConnectors.get(provider)
+                connector.removeAccount(accountId)
                 linkedCredentialNamespaces.forEach { namespace ->
-                    removeCredential(namespace.storageId(accountId))
-                    namespace.legacyStorageId(accountId)?.let { removeCredential(it) }
+                    connector.removeLinked(accountId, namespace)
+                }
+            } else if (provider != null && authConnectors != null) {
+                val connector = authConnectors.get(provider)
+                connector.removeAccount(accountId)
+                linkedCredentialNamespaces.forEach { namespace ->
+                    connector.removeLinked(accountId, namespace)
                 }
             } else {
                 store.delete(accountId)
