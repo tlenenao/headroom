@@ -363,6 +363,39 @@ class SignInManagerTest {
     }
 
     @Test
+    fun `runtime linked sign-in migrates legacy credentials through the auth connector`() = runTest {
+        val store = InMemoryTokenStore()
+        val accounts = MemoryAccounts()
+        val auth = AuthMethods(http = { error("no network in this test") }).connectorRegistry(store)
+        val quotas = QuotaFetchers(
+            listOf(
+                object : QuotaFetcher {
+                    override val provider = Provider.ZAi
+                    override suspend fun fetch(credentials: ProviderCredentials): QuotaResult =
+                        error("quota fetch is not expected in this test")
+                },
+            ),
+        )
+        val runtime = ProviderRuntimeRegistry(auth, quotas)
+        val manager = SignInManager(
+            store = store,
+            accounts = accounts,
+            newAccountId = { "z1" },
+            runtimeConnectors = runtime,
+        )
+        manager.complete(zCodeTokens)
+        val legacyId = ZCodeCredential.idFor("z1")
+        store.save(zCodeTokens.toCredential(legacyId), expectedRevision = null)
+
+        manager.signInToLinkedCredential("z1", "zcode", zCodeTokens.copy(accessToken = "business-new"))
+
+        val canonicalId = LinkedCredentialNamespace("zcode").storageId("z1")
+        assertEquals("business-new", store.load(canonicalId)?.accessToken)
+        assertNull(store.load(legacyId))
+        assertEquals("business", store.load("z1")?.accessToken)
+    }
+
+    @Test
     fun `generic linked credentials reject unknown namespaces`() = runTest {
         val store = InMemoryTokenStore()
         val accounts = MemoryAccounts()

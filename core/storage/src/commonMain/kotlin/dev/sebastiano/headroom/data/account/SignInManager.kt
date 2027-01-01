@@ -271,7 +271,9 @@ public class SignInManager(
         tokens: TokenSet,
     ): String? {
         for (other in currentAccounts.filter { it.id != account.id && it.provider == account.provider }) {
-            val credential = restoreLinkedCredential(account.provider, other.id, namespace)
+            val credential =
+                store.loadForSure(namespace.storageId(other.id))
+                    ?: namespace.legacyStorageId(other.id)?.let { store.loadForSure(it) }
             if (credential != null && isSameAccount(credential, tokens)) {
                 return other.nickname?.takeIf {
                     it.isNotBlank() && (it != account.nickname || other.label == other.provider.displayName)
