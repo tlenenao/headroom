@@ -7,12 +7,16 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import dev.sebastiano.headroom.auth.AuthMethods
+import dev.sebastiano.headroom.auth.ExternalCredentialStore
+import dev.sebastiano.headroom.auth.ExternalProviderAuthConnector
 import dev.sebastiano.headroom.auth.ProviderAuthConnector
 import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.TokenStore
 import dev.sebastiano.headroom.data.account.AccountQuotaFetcher
 import dev.sebastiano.headroom.data.account.AndroidSignInNotifier
 import dev.sebastiano.headroom.data.account.EncryptedTokenStore
+import dev.sebastiano.headroom.data.account.EncryptedExternalCredentialStore
+import dev.sebastiano.headroom.data.account.ExternalAccountManager
 import dev.sebastiano.headroom.data.account.RestoreCredentials
 import dev.sebastiano.headroom.data.account.SharedPreferencesSignInAlertLedger
 import dev.sebastiano.headroom.data.account.SignInAlertingRepository
@@ -57,6 +61,7 @@ import dev.sebastiano.headroom.model.ResetEventLog
 import dev.sebastiano.headroom.model.ResetProvider
 import dev.sebastiano.headroom.model.SettingsRepository
 import dev.sebastiano.headroom.quota.QuotaFetcher
+import dev.sebastiano.headroom.quota.ProviderQuotaFetcher
 import dev.sebastiano.headroom.quota.QuotaFetchers
 import dev.sebastiano.headroom.quota.ResetClients
 import dev.sebastiano.headroom.quota.ResetLog
@@ -113,6 +118,8 @@ public class DataGraph(
     hubContext: CoroutineContext = Dispatchers.Main.immediate,
     /** Accounts have got new IDs, from the old one to that of the hub. See [HubMoves]. */
     private val onNewAccountIds: suspend (Map<String, String>) -> Unit = {},
+    /** Encrypted credential storage shared by dynamically installed provider connectors. */
+    public val externalCredentialStore: ExternalCredentialStore = EncryptedExternalCredentialStore(context, credentialCipher),
 ) {
     private val appContext = context.applicationContext
 
@@ -128,7 +135,11 @@ public class DataGraph(
      * connector and its real quota fetcher. Both operations still use their existing implementations.
      */
     public val providerRuntime: ProviderRuntimeRegistry =
-        ProviderRuntimeRegistry(providerAuthConnectors, quotaFetchers)
+        ProviderRuntimeRegistry(
+            providerAuthConnectors,
+            quotaFetchers,
+            externalAuthentication = dev.sebastiano.headroom.auth.ExternalProviderAuthConnectorRegistry(),
+        )
 
     /**
      * Installs a provider runtime that is not currently registered.
@@ -214,6 +225,23 @@ public class DataGraph(
         providerRuntime.unregisterAll(providerIds)
 
     private val storage = openHeadroomStorage(appContext, scope)
+
+    /** Manager for persisted accounts belonging to dynamically installed provider runtimes. */
+    public val externalAccounts: ExternalAccountManager =
+        ExternalAccountManager(
+            accounts = storage.externalAccounts(scope),
+            runtimes = providerRuntime,
+            quotas = storage.externalQuotas(scope),
+        )
+
+    /** Installs a complete open-ended provider runtime using the graph's encrypted credential store. */
+    public fun registerExternalProviderRuntime(
+        auth: ExternalProviderAuthConnector,
+        quotaFetcher: ProviderQuotaFetcher,
+    ) {
+        require(auth.providerId.value.isNotBlank())
+        providerRuntime.registerExternal(auth, quotaFetcher)
+    }
 
     /** The user's hub. While there is one, it has the accounts, and the app's own ones wait. */
     public val hub: AppHub =
@@ -358,6 +386,7 @@ public class DataGraph(
                 ),
             repository = repository,
             resetReminders = resetReminders,
+            refreshExternalAccounts = { externalAccounts.refreshEnabledAccounts() },
         )
 
     /**
@@ -426,6 +455,7 @@ public class DataGraph(
         val restored = restoreCredentials.restore()
         if (restored) {
             repository.refresh()
+            externalAccounts.refreshEnabledAccounts()
             rescheduleResetAlarms()
             rescheduleResetReminders()
         }

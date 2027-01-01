@@ -6,6 +6,10 @@ import androidx.sqlite.SQLiteException
 import dev.sebastiano.headroom.data.db.HeadroomDatabase
 import dev.sebastiano.headroom.data.db.ResetEventEntity
 import dev.sebastiano.headroom.data.db.RoomQuotaRepository
+import dev.sebastiano.headroom.data.db.RoomExternalAccountsRepository
+import dev.sebastiano.headroom.data.db.RoomExternalQuotaRepository
+import dev.sebastiano.headroom.model.ExternalAccountsRepository
+import dev.sebastiano.headroom.model.ExternalQuotaRepository
 import dev.sebastiano.headroom.data.db.RoomResetEventLog
 import dev.sebastiano.headroom.data.db.UsagePointEntity
 import dev.sebastiano.headroom.data.prefs.DataStoreAlertPreferences
@@ -72,6 +76,17 @@ internal constructor(
             scope,
             retention,
         )
+
+    /** Persistent catalogue for dynamically installed providers. */
+    public fun externalAccounts(scope: CoroutineScope): ExternalAccountsRepository =
+        RoomExternalAccountsRepository(database.quotaDao(), database.accountOrderDao(), scope)
+
+    /** Persisted quota snapshots and history for dynamically installed providers. */
+    public fun externalQuotas(
+        scope: CoroutineScope,
+        retention: suspend () -> HistoryRetention = { settings.settings.first().historyRetention },
+    ): ExternalQuotaRepository =
+        RoomExternalQuotaRepository(database.quotaDao(), scope, retention = retention)
 
     /** The history of resets that happened, for the Stats tab. */
     public fun resetEvents(clock: () -> Instant): ResetEventLog =
