@@ -135,7 +135,7 @@ public class DataGraph(
         AppHub(appContext, credentialCipher, hubConnector, isVisible, scope + hubContext)
 
     private val accountFetcher =
-        AccountQuotaFetcher(credentialProvider, providerRuntime.quotas, resetClients)
+        AccountQuotaFetcher(credentialProvider, providerRuntime.quotas, resetClients, providerRuntime)
 
     /** The user's app settings: used or left, and how often to sync in the background. */
     public val settings: SettingsRepository = HubOrOwnSettings(storage.settings, hub.link.live)
