@@ -198,6 +198,44 @@ class ProviderAuthConnectorTest {
     }
 
     @Test
+    fun `legacy cleanup does not delete a value replaced after migration read`() = runTest {
+        val delegate = InMemoryTokenStore()
+        val namespace = LinkedCredentialNamespace("browser-session") { "$it#legacy-browser" }
+        val legacyId = namespace.legacyStorageId("parent-a")!!
+        val tokens = TokenSet(
+            Provider.MuseWeb,
+            CredentialKind.WebSession,
+            "legacy-cookie",
+            null,
+            null,
+        )
+        delegate.save(tokens.toCredential(legacyId), expectedRevision = null)
+        val racingStore =
+            object : TokenStore by delegate {
+                override suspend fun delete(accountId: String, expectedRevision: Long): Boolean {
+                    if (accountId == legacyId) {
+                        val current = checkNotNull(delegate.load(legacyId))
+                        delegate.save(
+                            current.copy(accessToken = "newer-legacy-cookie"),
+                            expectedRevision = current.revision,
+                        )
+                    }
+                    return delegate.delete(accountId, expectedRevision)
+                }
+            }
+        val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), racingStore)
+
+        val restored = connector.restoreLinked("parent-a", namespace)
+
+        assertEquals("legacy-cookie", restored?.accessToken)
+        assertEquals("newer-legacy-cookie", delegate.load(legacyId)?.accessToken)
+        assertEquals(
+            "legacy-cookie",
+            delegate.load(namespace.storageId("parent-a"))?.accessToken,
+        )
+    }
+
+    @Test
     fun `linked credential removal rejects a credential claiming another parent`() = runTest {
         val store = InMemoryTokenStore()
         val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), store)
