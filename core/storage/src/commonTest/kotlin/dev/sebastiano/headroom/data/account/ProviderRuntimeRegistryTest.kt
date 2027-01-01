@@ -1,6 +1,11 @@
 package dev.sebastiano.headroom.data.account
 
 import dev.sebastiano.headroom.auth.AuthMethods
+import dev.sebastiano.headroom.auth.ExternalProviderAuthConnector
+import dev.sebastiano.headroom.auth.ExternalProviderAuthConnectorRegistry
+import dev.sebastiano.headroom.auth.ExternalStoredCredential
+import dev.sebastiano.headroom.auth.ExternalProviderAuthenticator
+import dev.sebastiano.headroom.auth.InMemoryExternalCredentialStore
 import dev.sebastiano.headroom.auth.InMemoryTokenStore
 import dev.sebastiano.headroom.auth.ProviderAuthConnector
 import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
