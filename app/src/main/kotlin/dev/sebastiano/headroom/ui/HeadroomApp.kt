@@ -164,6 +164,7 @@ fun HeadroomApp(
                         onRefresh = homeViewModel::refresh,
                         onRefreshExternalAccount = graph.refreshExternalAccount,
                         onRemoveExternalAccount = graph.removeExternalAccount,
+                        onReconnectExternalAccount = graph.reconnectExternalAccount,
                         externalQuotaHistory = graph.externalQuotaHistory,
                         onSelectAccount = homeViewModel::select,
                         onAlertChange = homeViewModel::setAlert,

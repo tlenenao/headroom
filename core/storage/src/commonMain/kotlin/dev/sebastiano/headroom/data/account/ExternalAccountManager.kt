@@ -156,6 +156,25 @@ public class ExternalAccountManager(
             }
         }
 
+    /**
+     * Re-runs the provider's interactive authentication for an existing account, replacing its
+     * credential only after the provider flow succeeds, then fetches a fresh quota snapshot.
+     */
+    public suspend fun reconnect(accountId: String): ProviderQuotaResult {
+        val initialAccount = accounts.accounts.value.firstOrNull { it.id == accountId }
+            ?: error("External account does not exist: $accountId")
+        return withProviderLifecycleLock(initialAccount.providerId) {
+            withAccountLifecycleLock(initialAccount.providerId, accountId) {
+                val account = accounts.accounts.value.firstOrNull { it.id == accountId }
+                    ?: error("External account does not exist: $accountId")
+                val runtime = runtimes.getExternalRuntimeById(account.providerId)
+                    ?: error("No complete external runtime is installed for ${account.providerId}")
+                runtime.signIn(accountId)
+                refresh(accountId)
+            }
+        }
+    }
+
     /** Fetches fresh quota for a persisted account using its provider's validated credentials. */
     public suspend fun refresh(accountId: String): ProviderQuotaResult {
         val account = accounts.accounts.value.firstOrNull { it.id == accountId }

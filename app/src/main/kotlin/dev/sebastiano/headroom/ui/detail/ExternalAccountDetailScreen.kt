@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sebastiano.headroom.model.ExternalAccountState
+import dev.sebastiano.headroom.model.QuotaErrorKind
 import dev.sebastiano.headroom.model.QuotaWindow
 import dev.sebastiano.headroom.model.UsagePoint
 import kotlinx.coroutines.CancellationException
@@ -42,6 +43,7 @@ fun ExternalAccountDetailScreen(
     onBack: () -> Unit,
     onRefresh: suspend () -> Unit,
     onRemove: suspend () -> Unit,
+    onReconnect: suspend () -> Unit,
     onRemoved: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -122,6 +124,26 @@ fun ExternalAccountDetailScreen(
                 "No successful quota snapshot yet. Refresh the account to fetch its current limits.",
                 style = MaterialTheme.typography.bodyMedium,
             )
+            if (account.lastError == QuotaErrorKind.Auth) {
+                TextButton(
+                    enabled = !isWorking,
+                    onClick = {
+                        busy = true
+                        actionError = null
+                        scope.launch {
+                            try {
+                                onReconnect()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Throwable) {
+                                actionError = failure.message ?: "Could not sign in again"
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                ) { Text("Sign in again") }
+            }
             account.lastError?.let { error ->
                 Text(
                     text = "Last quota refresh failed: ${error.name.lowercase().replace('_', ' ')}",

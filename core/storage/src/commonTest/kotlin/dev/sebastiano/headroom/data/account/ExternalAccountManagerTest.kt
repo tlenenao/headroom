@@ -37,6 +37,43 @@ class ExternalAccountManagerTest {
     fun tearDown() = db.close()
 
     @Test
+    fun `reconnect replaces an existing credential and refreshes the account`() = runTest(UnconfinedTestDispatcher()) {
+        val providerId = ProviderId("community-provider")
+        val credentials = InMemoryExternalCredentialStore()
+        var accessToken = "initial-token"
+        val auth = ExternalProviderAuthConnector(
+            providerId,
+            credentials,
+            ExternalProviderAuthenticator { accountId ->
+                ExternalStoredCredential(providerId, accountId, accessToken)
+            },
+        )
+        val fetcher = object : ProviderQuotaFetcher {
+            override val providerId = providerId
+            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult =
+                ProviderQuotaResult.Failure(QuotaErrorKind.Network, "quota endpoint unavailable")
+        }
+        val runtimes = ProviderRuntimeRegistry(
+            dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry(),
+            QuotaFetchers(emptyList()),
+        )
+        runtimes.registerExternal(auth, fetcher)
+        val accounts = RoomExternalAccountsRepository(db.quotaDao(), db.accountOrderDao(), backgroundScope)
+        val quotas = RoomExternalQuotaRepository(db.quotaDao(), backgroundScope)
+        val manager = ExternalAccountManager(accounts, runtimes, quotas)
+
+        manager.signIn(providerId, "account-1")
+        assertEquals("initial-token", credentials.load(providerId, "account-1")?.accessToken)
+
+        accessToken = "renewed-token"
+        val result = manager.reconnect("account-1")
+
+        assertEquals(QuotaErrorKind.Network, (result as ProviderQuotaResult.Failure).kind)
+        assertEquals("renewed-token", credentials.load(providerId, "account-1")?.accessToken)
+        assertEquals(listOf("account-1"), accounts.accounts.value.map { it.id })
+    }
+
+    @Test
     fun `refresh state remains visible until the provider fetch finishes`() = runTest(UnconfinedTestDispatcher()) {
         val providerId = ProviderId("community-provider")
         val credentials = InMemoryExternalCredentialStore()

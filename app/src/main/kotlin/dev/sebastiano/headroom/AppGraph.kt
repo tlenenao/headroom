@@ -168,6 +168,8 @@ class AppGraph(
     /** Refreshes or permanently removes a dynamically registered provider account. */
     val refreshExternalAccount: suspend (String) -> Unit = {},
     val removeExternalAccount: suspend (String) -> Unit = {},
+    /** Re-runs OAuth or the provider's configured sign-in flow for an existing account. */
+    val reconnectExternalAccount: suspend (String) -> Unit = {},
     /** Reads persisted usage history for an external account/window pair. */
     val externalQuotaHistory: (String, String) -> Flow<List<UsagePoint>> = { _, _ -> flowOf(emptyList()) },
 ) {
@@ -387,6 +389,11 @@ class AppGraph(
                         ?: error("External account refresh is unavailable")
                 },
                 removeExternalAccount = { accountId -> data?.externalAccounts?.removeAccount(accountId) },
+                reconnectExternalAccount = { accountId ->
+                    data?.externalAccounts?.reconnect(accountId)
+                        ?: error("External account re-authentication is unavailable")
+                    Unit
+                },
                 externalQuotaHistory = { accountId, windowId ->
                     data?.externalQuotaHistory(accountId, windowId) ?: flowOf(emptyList())
                 },
