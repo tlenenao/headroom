@@ -240,11 +240,11 @@ public class SignInManager(
         }
 
         val credentialId = namespace.storageId(accountId)
-        val legacyId = namespace.legacyStorageId(accountId)
         repeat(SAVE_ATTEMPTS) {
-            val canonical = store.loadForSure(credentialId)
-            val legacy = if (canonical == null && legacyId != null) store.loadForSure(legacyId) else null
-            val current = canonical ?: legacy
+            // Let the provider auth connector own canonical/legacy lookup and migration.
+            // This keeps linked-credential identity rules in one place for every provider.
+            val current = restoreLinkedCredential(account.provider, accountId, namespace)
+            val canonical = current?.takeIf { it.accountId == credentialId }
             if (isAnotherAccount(account, current, tokens)) {
                 throw DifferentAccountException(accountId, expectedAccount = current?.label)
             }
@@ -258,7 +258,6 @@ public class SignInManager(
                     expectedRevision = canonical?.revision,
                 )
             if (saved != null) {
-                if (legacy != null) store.delete(legacyId!!, legacy.revision)
                 return true
             }
         }
@@ -282,6 +281,35 @@ public class SignInManager(
             }
         }
         return null
+    }
+
+    /**
+     * Restores a linked credential through the same auth connector used for persistence.
+     * The connector performs the canonical-key migration and validates provider ownership.
+     */
+    private suspend fun restoreLinkedCredential(
+        provider: Provider,
+        parentAccountId: String,
+        namespace: LinkedCredentialNamespace,
+    ): StoredCredential? {
+        if (runtimeConnectors != null) {
+            val connector = runtimeConnectors.getById(provider.id)
+                ?: throw IOException("No complete provider runtime for ${provider.id}")
+            return connector.restoreLinked(parentAccountId, namespace)
+        }
+        authConnectors?.getById(provider.id)?.let { connector ->
+            return connector.restoreLinked(parentAccountId, namespace)
+        }
+        val canonicalId = namespace.storageId(parentAccountId)
+        store.loadForSure(canonicalId)?.let { return it }
+        val legacyId = namespace.legacyStorageId(parentAccountId) ?: return null
+        val legacy = store.loadForSure(legacyId) ?: return null
+        val migrated = store.save(legacy.copy(accountId = canonicalId), expectedRevision = null)
+        if (migrated != null) {
+            store.delete(legacyId, legacy.revision)
+            return migrated
+        }
+        return store.loadForSure(canonicalId)
     }
 
     /** Saves through the provider registry when the application has wired it. */
