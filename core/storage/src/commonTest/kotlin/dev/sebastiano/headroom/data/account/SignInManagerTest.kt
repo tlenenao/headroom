@@ -469,6 +469,32 @@ class SignInManagerTest {
     }
 
     @Test
+    fun `runtime backed sign out removes linked credentials through their namespace`() = runTest {
+        val store = InMemoryTokenStore()
+        val accounts = MemoryAccounts()
+        val registry = AuthMethods(http = { error("no network in this test") }).connectorRegistry(store)
+        val manager =
+            SignInManager(
+                store = store,
+                accounts = accounts,
+                newAccountId = { "z1" },
+                authConnectors = registry,
+            )
+        manager.complete(
+            zCodeTokens.copy(kind = CredentialKind.ApiKey, accessToken = "api-key"),
+        )
+        manager.signInToLinkedCredential("z1", "zcode", zCodeTokens)
+        val canonicalId = LinkedCredentialNamespace("zcode").storageId("z1")
+        assertEquals("business", store.load(canonicalId)?.accessToken)
+
+        manager.signOut("z1")
+
+        assertNull(store.load("z1"))
+        assertNull(store.load(canonicalId))
+        assertNull(store.load(ZCodeCredential.idFor("z1")))
+    }
+
+    @Test
     fun `a ZCode sign-in that finishes after its account was removed is dropped`() = runTest {
         val store = InMemoryTokenStore()
         val accounts = MemoryAccounts()
