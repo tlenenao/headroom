@@ -295,7 +295,9 @@ public class SignInManager(
                 ?: throw IOException("No complete provider runtime for ${provider.id}")
             return connector.restoreLinked(parentAccountId, namespace)
         }
-        authConnectors?.getById(provider.id)?.let { connector ->
+        if (authConnectors != null) {
+            val connector = authConnectors.getById(provider.id)
+                ?: throw IOException("No provider auth connector for ${provider.id}")
             return connector.restoreLinked(parentAccountId, namespace)
         }
         val canonicalId = namespace.storageId(parentAccountId)

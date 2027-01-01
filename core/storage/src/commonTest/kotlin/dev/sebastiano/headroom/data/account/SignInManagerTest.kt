@@ -5,6 +5,7 @@ import dev.sebastiano.headroom.auth.AuthMethods
 import dev.sebastiano.headroom.auth.CredentialKind
 import dev.sebastiano.headroom.auth.CursorCredential
 import dev.sebastiano.headroom.auth.InMemoryTokenStore
+import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.LinkedCredentialNamespace
 import dev.sebastiano.headroom.auth.TokenSet
 import dev.sebastiano.headroom.auth.ZCodeCredential
@@ -34,6 +35,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.io.IOException
 
 class SignInManagerTest {
     private class MemoryAccounts : AccountsRepository {
@@ -360,6 +362,28 @@ class SignInManagerTest {
         assertNull(store.load(legacyId))
         assertEquals("api-key", store.load("z1")?.accessToken)
         assertEquals(listOf<String?>("z1"), accounts.refreshed)
+    }
+
+    @Test
+    fun `configured auth registry never falls back to raw linked credential storage`() = runTest {
+        val store = InMemoryTokenStore()
+        val accounts = MemoryAccounts()
+        accounts.addAccount(Account("parent-one", Provider.ZAi, "one"))
+        accounts.addAccount(Account("parent-two", Provider.ZAi, "two"))
+        val legacyId = ZCodeCredential.idFor("parent-two")
+        store.save(zCodeTokens.toCredential(legacyId), expectedRevision = null)
+        val manager = SignInManager(
+            store = store,
+            accounts = accounts,
+            authConnectors = ProviderAuthConnectorRegistry(),
+        )
+
+        assertFailsWith<IOException> {
+            manager.signInToLinkedCredential("parent-one", "zcode", zCodeTokens)
+        }
+
+        assertEquals("business", store.load(legacyId)?.accessToken)
+        assertNull(store.load(LinkedCredentialNamespace("zcode").storageId("parent-two")))
     }
 
     @Test
