@@ -2,6 +2,7 @@ package dev.sebastiano.headroom.data.reset
 
 import dev.sebastiano.headroom.model.AccountState
 import dev.sebastiano.headroom.model.ExternalAccountState
+import dev.sebastiano.headroom.model.QuotaErrorKind
 import dev.sebastiano.headroom.model.QuotaWindow
 import dev.sebastiano.headroom.model.ResetPolicy
 import kotlin.time.Duration
@@ -18,39 +19,6 @@ public data class ResetAlarm(
     /** Stable per account and window, so rescheduling replaces the old alarm. */
     public val requestCode: Int
         get() = "$accountId/$windowId".hashCode()
-
-    /** Plans reset checks for dynamically registered providers without mapping them to [Provider]. */
-    public fun plan(
-        accounts: List<ExternalAccountState>,
-        now: Instant,
-        isEnabled: (accountId: String, window: QuotaWindow) -> Boolean,
-    ): List<ResetAlarm> =
-        accounts
-            .filter { it.account.isEnabled && it.lastError != dev.sebastiano.headroom.model.QuotaErrorKind.Auth }
-            .flatMap { state ->
-                state.snapshot?.windows.orEmpty().mapNotNull { window ->
-                    val resetsAt = window.resetsAt
-                    if (
-                        resetsAt != null &&
-                            resetsAt + GRACE > now &&
-                            ResetPolicy.canAlert(window) &&
-                            isEnabled(state.account.id, window)
-                    ) {
-                        listOf(
-                            ResetAlarm(
-                                accountId = state.account.id,
-                                windowId = window.id,
-                                triggerAt = resetsAt + GRACE,
-                                expectedResetAt = resetsAt,
-                                usedBefore = window.usedPercent,
-                            ),
-                        )
-                    } else {
-                        null
-                    }
-                }
-            }
-
 }
 
 public object ResetAlarmPlanner {
@@ -82,6 +50,38 @@ public object ResetAlarmPlanner {
                             accountId = state.account.id,
                             windowId = window.id,
                             triggerAt = resetsAt.plus(GRACE),
+                            expectedResetAt = resetsAt,
+                            usedBefore = window.usedPercent,
+                        )
+                    } else {
+                        null
+                    }
+                }
+            }
+
+    /** Plans reset checks for dynamic providers without converting them to the built-in Provider enum. */
+    public fun plan(
+        accounts: List<ExternalAccountState>,
+        now: Instant,
+        isEnabled: (accountId: String, window: QuotaWindow) -> Boolean,
+    ): List<ResetAlarm> =
+        accounts
+            .filter {
+                it.account.isEnabled && it.lastError != QuotaErrorKind.Auth
+            }
+            .flatMap { state ->
+                state.snapshot?.windows.orEmpty().mapNotNull { window ->
+                    val resetsAt = window.resetsAt
+                    val eligible =
+                        resetsAt != null &&
+                            resetsAt + GRACE > now &&
+                            ResetPolicy.canAlert(window) &&
+                            isEnabled(state.account.id, window)
+                    if (eligible && resetsAt != null) {
+                        ResetAlarm(
+                            accountId = state.account.id,
+                            windowId = window.id,
+                            triggerAt = resetsAt + GRACE,
                             expectedResetAt = resetsAt,
                             usedBefore = window.usedPercent,
                         )
