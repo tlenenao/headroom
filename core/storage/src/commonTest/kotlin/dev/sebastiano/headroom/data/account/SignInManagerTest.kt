@@ -526,12 +526,23 @@ class SignInManagerTest {
         val store = InMemoryTokenStore()
         val accounts = MemoryAccounts()
         val registry = AuthMethods(http = { error("no network in this test") }).connectorRegistry(store)
+        val quotaFetchers =
+            QuotaFetchers(
+                listOf(
+                    object : QuotaFetcher {
+                        override val provider = Provider.ZAi
+                        override suspend fun fetch(credentials: ProviderCredentials): QuotaResult =
+                            error("quota fetch is not expected during sign-out")
+                    },
+                ),
+            )
+        val runtime = ProviderRuntimeRegistry(registry, quotaFetchers)
         val manager =
             SignInManager(
                 store = store,
                 accounts = accounts,
                 newAccountId = { "z1" },
-                authConnectors = registry,
+                runtimeConnectors = runtime,
             )
         manager.complete(
             zCodeTokens.copy(kind = CredentialKind.ApiKey, accessToken = "api-key"),
