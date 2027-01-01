@@ -340,9 +340,12 @@ private fun OverviewPanes(
     opener: AccountOpener,
     hub: HubBanners,
 ) {
-    OpenDetailEffect(navigator, opener, onSelectAccount)
     val scope = rememberCoroutineScope()
     var selectedExternalAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    OpenDetailEffect(navigator, opener) { accountId ->
+        selectedExternalAccountId = null
+        onSelectAccount(accountId)
+    }
     // Outlives the cards, which leave while the detail is full screen: see SeenValues.
     val seen = remember { SeenValues() }
     ListDetailPanes(
