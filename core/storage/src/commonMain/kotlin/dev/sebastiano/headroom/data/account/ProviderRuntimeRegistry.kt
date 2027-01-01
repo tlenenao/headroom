@@ -323,13 +323,45 @@ public class ProviderRuntimeRegistry(
         return previous
     }
 
-    /** Removes both runtime capabilities while retaining persisted account credentials. */
-    public fun unregister(providerId: String): ProviderRuntimeConnector? {
-        val existing = getById(providerId)
-        authentication.unregister(providerId)
-        quotaFetchers.unregister(providerId)
-        return existing
+    /**
+     * Removes a set of provider runtimes after validating the complete request.
+     *
+     * Duplicate ids and half-installed runtimes are rejected before any registration is changed.
+     * The returned entries preserve the caller's order and contain null for providers that were
+     * not installed. Persisted credentials are deliberately retained for later reinstallation.
+     *
+     * This is a synchronous lifecycle operation, not a lock spanning the independently exposed
+     * auth and quota registries; callers must serialize concurrent registry mutations.
+     */
+    public fun unregisterAll(providerIds: List<String>): List<ProviderRuntimeConnector?> {
+        if (providerIds.isEmpty()) return emptyList()
+        require(providerIds.distinct().size == providerIds.size) {
+            "A provider runtime may appear only once in a removal batch"
+        }
+
+        val previous = providerIds.map { id ->
+            val oldAuth = authentication.getById(id)
+            val oldQuota = quotas.getById(id)?.quotaFetcher
+            require((oldAuth == null) == (oldQuota == null)) {
+                "Cannot remove incomplete provider runtime $id"
+            }
+            if (oldAuth != null && oldQuota != null) {
+                ProviderRuntimeConnector(oldAuth, oldQuota)
+            } else {
+                null
+            }
+        }
+
+        providerIds.forEach { id ->
+            authentication.unregister(id)
+            quotaFetchers.unregister(id)
+        }
+        return previous
     }
+
+    /** Removes both runtime capabilities while retaining persisted account credentials. */
+    public fun unregister(providerId: String): ProviderRuntimeConnector? =
+        unregisterAll(listOf(providerId)).single()
 
     /** Returns only providers with both operational capabilities currently registered. */
     public fun all(): List<ProviderRuntimeConnector> {
