@@ -27,7 +27,7 @@ public data class ProviderConnectorMetadata(
         ProviderId(id)
         require(id.isNotBlank()) { "A connector needs a stable id" }
         require(displayName.isNotBlank()) { "A connector needs a display name" }
-        require(authenticationMethods.isNotEmpty()) { "A connector must declare a supported authentication method" }
+        // Empty is valid for quota-only integrations that do not yet provide authentication.
     }
 }
 

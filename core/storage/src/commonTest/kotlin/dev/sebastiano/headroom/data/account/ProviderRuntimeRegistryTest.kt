@@ -12,6 +12,9 @@ import dev.sebastiano.headroom.model.QuotaErrorKind
 import dev.sebastiano.headroom.model.QuotaResult
 import dev.sebastiano.headroom.quota.ProviderAuthenticationMethod
 import dev.sebastiano.headroom.quota.ProviderCredentials
+import dev.sebastiano.headroom.quota.ProviderQuotaFetcher
+import dev.sebastiano.headroom.quota.ProviderQuotaFetcherRegistry
+import dev.sebastiano.headroom.quota.ProviderQuotaResult
 import dev.sebastiano.headroom.quota.QuotaFetcher
 import dev.sebastiano.headroom.quota.QuotaFetchers
 import kotlin.test.Test
@@ -22,6 +25,35 @@ import kotlin.test.assertSame
 import kotlinx.coroutines.test.runTest
 
 class ProviderRuntimeRegistryTest {
+    @Test
+    fun `external quota providers appear in runtime discovery without enum coercion`() {
+        val externalId = ProviderId("my-provider")
+        val externalFetcher = ExternalFetcher(externalId)
+        val externalRegistry = ProviderQuotaFetcherRegistry(listOf(externalFetcher))
+        val registry = ProviderRuntimeRegistry(
+            ProviderAuthConnectorRegistry(),
+            QuotaFetchers(emptyList()),
+            externalRegistry,
+        )
+
+        assertSame(externalFetcher, registry.getExternalQuotaFetcher(externalId))
+        assertEquals(
+            ProviderRuntimeAvailability("my-provider", hasAuthentication = false, hasQuota = true),
+            registry.availability(externalId),
+        )
+        val descriptor = assertNotNull(registry.descriptor(externalId))
+        assertEquals("my-provider", descriptor.metadata.id)
+        assertEquals("my-provider", descriptor.metadata.displayName)
+        assertEquals(emptySet(), descriptor.metadata.authenticationMethods)
+        assertEquals(listOf("my-provider"), registry.descriptors().map { it.metadata.id })
+
+        registry.unregister("my-provider")
+
+        assertEquals(null, registry.getExternalQuotaFetcher(externalId))
+        assertEquals(null, registry.descriptor(externalId))
+        assertEquals(emptyList(), registry.availability())
+    }
+
     @Test
     fun `runtime registry composes every real auth and quota connector by stable id`() {
         val auth = AuthMethods(http = { error("No network expected") })
@@ -429,6 +461,13 @@ class ProviderRuntimeRegistryTest {
                 .connectorRegistry(InMemoryTokenStore()),
             QuotaFetchers(Provider.entries.map(::NoOpFetcher)),
         )
+
+    private class ExternalFetcher(
+        override val providerId: ProviderId,
+    ) : ProviderQuotaFetcher {
+        override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult =
+            ProviderQuotaResult.Failure(QuotaErrorKind.Unknown, "Not invoked by registry test")
+    }
 
     private class NoOpFetcher(override val provider: Provider) : QuotaFetcher {
         override suspend fun fetch(credentials: ProviderCredentials): QuotaResult =
