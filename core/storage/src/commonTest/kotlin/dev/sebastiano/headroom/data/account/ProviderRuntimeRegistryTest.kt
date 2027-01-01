@@ -78,6 +78,28 @@ class ProviderRuntimeRegistryTest {
     }
 
     @Test
+    fun `failed runtime registration rolls back its quota half`() {
+        val methods = AuthMethods(http = { error("No network expected") })
+        val store = InMemoryTokenStore()
+        val auth = ProviderAuthConnectorRegistry(
+            listOf(ProviderAuthConnector(Provider.Claude, methods, store)),
+        )
+        val quotas = QuotaFetchers(emptyList())
+        val registry = ProviderRuntimeRegistry(auth, quotas)
+
+        assertFailsWith<IllegalArgumentException> {
+            registry.register(
+                ProviderAuthConnector(Provider.Claude, methods, store),
+                NoOpFetcher(Provider.Claude),
+            )
+        }
+
+        assertEquals(null, quotas.getOrNull(Provider.Claude))
+        assertEquals(1, auth.all().size)
+        assertEquals(null, registry.getById(Provider.Claude.id))
+    }
+
+    @Test
     fun `runtime account lifecycle isolates two accounts of the same provider`() = runTest {
         val registry = runtimeRegistry()
         val connector = registry[Provider.MuseWeb]
