@@ -24,7 +24,7 @@ class ExternalCredentialsTest {
         assertTrue(store.delete(providerA, "same-account", saved.revision))
         val next = store.save(first, expectedRevision = null)!!
         assertEquals(2L, next.revision)
-        assertNull(store.delete(providerA, "same-account", saved.revision).takeIf { it })
+        assertEquals(false, store.delete(providerA, "same-account", saved.revision))
     }
 
     @Test
