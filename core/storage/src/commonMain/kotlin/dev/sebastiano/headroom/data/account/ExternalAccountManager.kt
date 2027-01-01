@@ -1,7 +1,6 @@
 package dev.sebastiano.headroom.data.account
 
 import dev.sebastiano.headroom.auth.ExternalStoredCredential
-import dev.sebastiano.headroom.data.db.ProviderRuntimeRegistry
 import dev.sebastiano.headroom.model.ExternalAccount
 import dev.sebastiano.headroom.model.ExternalAccountsRepository
 import dev.sebastiano.headroom.model.ProviderId

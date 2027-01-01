@@ -6,7 +6,6 @@ import dev.sebastiano.headroom.auth.ExternalProviderAuthenticator
 import dev.sebastiano.headroom.auth.ExternalStoredCredential
 import dev.sebastiano.headroom.auth.InMemoryExternalCredentialStore
 import dev.sebastiano.headroom.data.db.RoomExternalAccountsRepository
-import dev.sebastiano.headroom.data.db.ProviderRuntimeRegistry
 import dev.sebastiano.headroom.data.db.inMemoryDatabase
 import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.quota.ProviderCredentials
