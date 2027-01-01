@@ -101,7 +101,7 @@ class AccountQuotaFetcherTest {
             StoredCredential(
                 Provider.Claude,
                 "runtime-account",
-                CredentialKind.ApiKey,
+                CredentialKind.OAuth,
                 "runtime-key",
                 null,
                 null,
