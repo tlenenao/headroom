@@ -57,12 +57,17 @@ public class AccountQuotaFetcher(
     ) : this(credentials, fetchers.connectors, resets)
 
     public suspend fun fetch(account: Account): QuotaResult {
+        // Once the unified runtime is supplied it is authoritative: a quota-only registration
+        // must not be used when the matching auth connector is absent (or vice versa).
         val fetcher =
-            connectors.getOrNull(account.provider)?.quotaFetcher
-                ?: return QuotaResult.Failure(
-                    QuotaErrorKind.Unknown,
-                    "No quota fetcher for ${account.provider}",
-                )
+            if (runtime != null) {
+                runtime.getById(account.provider.id)?.quotaFetcher
+            } else {
+                connectors.getOrNull(account.provider)?.quotaFetcher
+            } ?: return QuotaResult.Failure(
+                QuotaErrorKind.Unknown,
+                "No complete provider runtime for ${account.provider.id}",
+            )
         val credential =
             try {
                 validCredential(account)
@@ -143,11 +148,17 @@ public class AccountQuotaFetcher(
         if (account.provider != Provider.Grok) return null
         return try {
             val credential =
-                runtime?.getById(account.provider.id)?.validateLinked(account.id, CURSOR_NAMESPACE)
-                    ?: credentials.validCredential(
+                if (runtime != null) {
+                    runtime.getById(account.provider.id)?.validateLinked(account.id, CURSOR_NAMESPACE)
+                        ?: throw AuthException.SignInFailed(
+                            "No complete provider runtime for ${account.provider.id}",
+                        )
+                } else {
+                    credentials.validCredential(
                         CURSOR_NAMESPACE.legacyStorageId(account.id) ?: CURSOR_NAMESPACE.storageId(account.id),
                         account.provider,
                     )
+                }
             CursorSignIn.Ready(credential.accessToken)
         } catch (failure: AuthException) {
             when (failure) {
@@ -170,11 +181,17 @@ public class AccountQuotaFetcher(
         if (account.provider != Provider.ZAi) return null
         return try {
             val credential =
-                runtime?.getById(account.provider.id)?.validateLinked(account.id, ZCODE_NAMESPACE)
-                    ?: credentials.validCredential(
+                if (runtime != null) {
+                    runtime.getById(account.provider.id)?.validateLinked(account.id, ZCODE_NAMESPACE)
+                        ?: throw AuthException.SignInFailed(
+                            "No complete provider runtime for ${account.provider.id}",
+                        )
+                } else {
+                    credentials.validCredential(
                         ZCODE_NAMESPACE.legacyStorageId(account.id) ?: ZCODE_NAMESPACE.storageId(account.id),
                         account.provider,
                     )
+                }
             val tokens = credential.refreshToken?.let(ZCodeTokens::decode)
             if (tokens == null) ZCodeSignIn.Missing
             else ZCodeSignIn.Ready(tokens.zCodeJwt, credential.accessToken)
@@ -195,8 +212,14 @@ public class AccountQuotaFetcher(
     }
 
     private suspend fun validCredential(account: Account): StoredCredential =
-        runtime?.getById(account.provider.id)?.validate(account.id)
-            ?: credentials.validCredential(account.id, account.provider)
+        if (runtime != null) {
+            runtime.getById(account.provider.id)?.validate(account.id)
+                ?: throw AuthException.SignInFailed(
+                    "No complete provider runtime for ${account.provider.id}",
+                )
+        } else {
+            credentials.validCredential(account.id, account.provider)
+        }
 
     private fun StoredCredential.toProviderCredentials(
         zCode: ZCodeSignIn?,

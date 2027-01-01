@@ -160,9 +160,14 @@ public class SignInManager(
     private suspend fun validateApiKey(tokens: TokenSet): QuotaSnapshot? {
         if (tokens.kind != CredentialKind.ApiKey) return null
         val fetcher =
-            runtimeConnectors?.getById(tokens.provider.id)?.quotaFetcher
-                ?: fetchers?.getOrNull(tokens.provider)
-                ?: return null
+            if (runtimeConnectors != null) {
+                runtimeConnectors.getById(tokens.provider.id)?.quotaFetcher
+                    ?: throw AuthException.SignInFailed(
+                        "No complete provider runtime for ${tokens.provider.id}",
+                    )
+            } else {
+                fetchers?.getOrNull(tokens.provider)
+            } ?: return null
         return when (
             val result = fetcher.fetch(ProviderCredentials(accessToken = tokens.accessToken))
         ) {
@@ -285,7 +290,9 @@ public class SignInManager(
         tokens: TokenSet,
         expectedRevision: Long?,
     ): StoredCredential? {
-        runtimeConnectors?.getById(tokens.provider.id)?.let { connector ->
+        if (runtimeConnectors != null) {
+            val connector = runtimeConnectors.getById(tokens.provider.id)
+                ?: throw IOException("No complete provider runtime for ${tokens.provider.id}")
             return connector.persist(accountId, tokens, expectedRevision)
         }
         authConnectors?.let { registry ->
