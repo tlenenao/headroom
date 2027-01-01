@@ -1,6 +1,7 @@
 package dev.sebastiano.headroom.quota
 
-import dev.sebastiano.headroom.model.Provider\nimport dev.sebastiano.headroom.model.ProviderId
+import dev.sebastiano.headroom.model.Provider
+import dev.sebastiano.headroom.model.ProviderId
 
 /** Authentication mechanism actually implemented by a connector. */
 public enum class ProviderAuthenticationMethod {
@@ -53,7 +54,8 @@ public class ProviderConnectorRegistry(connectors: List<ProviderConnector> = emp
     }
 
     public fun register(connector: ProviderConnector) {
-        require(connector.metadata.providerId == connector.provider.providerId) {
+        val id = connector.metadata.providerId
+        require(id == connector.provider.providerId) {
             "Connector id must match the persisted provider id"
         }
         require(connector.quotaFetcher.provider == connector.provider) {
@@ -62,15 +64,18 @@ public class ProviderConnectorRegistry(connectors: List<ProviderConnector> = emp
         require(connector.provider !in byProvider) {
             "A connector is already registered for ${connector.provider.id}"
         }
-        require(connector.metadata.id !in byId) {
-            "A connector is already registered with id ${connector.metadata.id}"
+        require(id !in byId) {
+            "A connector is already registered with id $id"
         }
         byProvider[connector.provider] = connector
         byId[id] = connector
     }
 
-    public fun unregister(id: String): ProviderConnector? {
-        val removed = byId.remove(ProviderId(id)) ?: return null
+    public fun unregister(id: String): ProviderConnector? = unregister(ProviderId(id))
+
+    /** Removes a registration without deleting any persisted account credentials. */
+    public fun unregister(id: ProviderId): ProviderConnector? {
+        val removed = byId.remove(id) ?: return null
         byProvider.remove(removed.provider)
         return removed
     }
@@ -78,10 +83,10 @@ public class ProviderConnectorRegistry(connectors: List<ProviderConnector> = emp
     public operator fun get(provider: Provider): ProviderConnector =
         byProvider[provider] ?: throw NoSuchElementException("No connector for ${provider.id}")
 
-    public fun getById(id: String): ProviderConnector? = byId[ProviderId(id)]\n\n    /** Typed lookup avoids reparsing an already validated provider identity. */\n    public fun getById(id: ProviderId): ProviderConnector? = byId[id]\n\n    /** Typed removal preserves the String API used by persisted identifiers. */\n    public fun unregister(id: ProviderId): ProviderConnector? {\n        val removed = byId.remove(id) ?: return null\n        byProvider.remove(removed.provider)\n        return removed\n    }
+    public fun getById(id: String): ProviderConnector? = getById(ProviderId(id))
 
-    /** Typed stable-id lookup; the String overload remains for persisted-id compatibility. */
-    public fun getById(id: ProviderId): ProviderConnector? = byId[id.value]
+    /** Typed lookup avoids reparsing an already validated provider identity. */
+    public fun getById(id: ProviderId): ProviderConnector? = byId[id]
 
     public fun getOrNull(provider: Provider): ProviderConnector? = byProvider[provider]
 

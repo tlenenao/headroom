@@ -1,6 +1,7 @@
 package dev.sebastiano.headroom.quota
 
 import dev.sebastiano.headroom.model.Provider
+import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.model.QuotaResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -19,7 +20,8 @@ class ProviderConnectorRegistryTest {
         registry.register(museCode)
 
         assertSame(museWeb, registry[Provider.MuseWeb])
-        assertSame(museWeb, registry.getById("muse-web"))\n        assertSame(museWeb, registry.getById(ProviderId("muse-web")))
+        assertSame(museWeb, registry.getById("muse-web"))
+        assertSame(museWeb, registry.getById(ProviderId("muse-web")))
         assertSame(museCode, registry[Provider.Muse])
         assertEquals(setOf("muse-web", "muse"), registry.all().map { it.metadata.id }.toSet())
     }
