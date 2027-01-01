@@ -47,14 +47,40 @@ public class CredentialProvider(
      * @throws AuthException when the refresh fails; see [TokenRefresher.refresh].
      */
     public suspend fun validCredential(accountId: String): StoredCredential =
+        validCredentialInternal(accountId, expectedProvider = null)
+
+    /**
+     * The same operation, additionally requiring the stored credential to belong to the provider
+     * that owns the account. The check happens before refresh so a mis-keyed credential can never
+     * be sent to a different provider's token endpoint.
+     */
+    public suspend fun validCredential(
+        accountId: String,
+        expectedProvider: Provider,
+    ): StoredCredential = validCredentialInternal(accountId, expectedProvider)
+
+    private suspend fun validCredentialInternal(
+        accountId: String,
+        expectedProvider: Provider?,
+    ): StoredCredential =
         // The lock belongs to the work, not to the caller, so nobody starts a second refresh while
         // one goes on without its caller.
-        refreshScope?.async { validUnderLock(accountId) }?.await() ?: validUnderLock(accountId)
+        refreshScope?.async { validUnderLock(accountId, expectedProvider) }?.await()
+            ?: validUnderLock(accountId, expectedProvider)
 
-    private suspend fun validUnderLock(accountId: String): StoredCredential =
+    private suspend fun validUnderLock(
+        accountId: String,
+        expectedProvider: Provider?,
+    ): StoredCredential =
         synchronized(mutexesLock) { mutexes.getOrPut(accountId) { Mutex() } }
             .withLock {
                 val current = store.load(accountId) ?: throw AuthException.NotSignedIn(accountId)
+                if (expectedProvider != null && current.provider != expectedProvider) {
+                    throw AuthException.SignInFailed(
+                        "The saved sign-in for account $accountId belongs to ${current.provider.id}, " +
+                            "not ${expectedProvider.id}",
+                    )
+                }
                 if (!current.isExpired(clock.now())) current else refresh(current)
             }
 
