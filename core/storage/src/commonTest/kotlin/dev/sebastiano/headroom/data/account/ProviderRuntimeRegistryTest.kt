@@ -78,6 +78,64 @@ class ProviderRuntimeRegistryTest {
     }
 
     @Test
+    fun `runtime batch replacement swaps connectors and returns previous runtimes`() {
+        val methods = AuthMethods(http = { error("No network expected") })
+        val auth = ProviderAuthConnectorRegistry()
+        val quotas = QuotaFetchers(emptyList())
+        val registry = ProviderRuntimeRegistry(auth, quotas)
+        val oldClaudeAuth = ProviderAuthConnector(Provider.Claude, methods, InMemoryTokenStore())
+        val oldGrokAuth = ProviderAuthConnector(Provider.Grok, methods, InMemoryTokenStore())
+        val oldClaudeQuota = NoOpFetcher(Provider.Claude)
+        val oldGrokQuota = NoOpFetcher(Provider.Grok)
+        registry.registerAll(listOf(oldClaudeAuth to oldClaudeQuota, oldGrokAuth to oldGrokQuota))
+
+        val newClaudeAuth = ProviderAuthConnector(Provider.Claude, methods, InMemoryTokenStore())
+        val newGrokAuth = ProviderAuthConnector(Provider.Grok, methods, InMemoryTokenStore())
+        val newClaudeQuota = NoOpFetcher(Provider.Claude)
+        val newGrokQuota = NoOpFetcher(Provider.Grok)
+        val previous = registry.replaceAll(
+            listOf(newClaudeAuth to newClaudeQuota, newGrokAuth to newGrokQuota),
+        )
+
+        assertSame(oldClaudeAuth, previous[0]?.auth)
+        assertSame(oldClaudeQuota, previous[0]?.quotaFetcher)
+        assertSame(oldGrokAuth, previous[1]?.auth)
+        assertSame(oldGrokQuota, previous[1]?.quotaFetcher)
+        assertSame(newClaudeAuth, registry[Provider.Claude].auth)
+        assertSame(newGrokAuth, registry[Provider.Grok].auth)
+        assertSame(newClaudeQuota, registry[Provider.Claude].quotaFetcher)
+        assertSame(newGrokQuota, registry[Provider.Grok].quotaFetcher)
+    }
+
+    @Test
+    fun `runtime batch replacement rejects partial old runtime before mutating any provider`() {
+        val methods = AuthMethods(http = { error("No network expected") })
+        val auth = ProviderAuthConnectorRegistry()
+        val quotas = QuotaFetchers(emptyList())
+        val registry = ProviderRuntimeRegistry(auth, quotas)
+        val existingClaude = ProviderAuthConnector(Provider.Claude, methods, InMemoryTokenStore())
+        val existingGrok = ProviderAuthConnector(Provider.Grok, methods, InMemoryTokenStore())
+        val existingGrokQuota = NoOpFetcher(Provider.Grok)
+        auth.register(existingClaude)
+        auth.register(existingGrok)
+        quotas.register(existingGrokQuota)
+
+        assertFailsWith<IllegalArgumentException> {
+            registry.replaceAll(
+                listOf(
+                    ProviderAuthConnector(Provider.Grok, methods, InMemoryTokenStore()) to NoOpFetcher(Provider.Grok),
+                    ProviderAuthConnector(Provider.Claude, methods, InMemoryTokenStore()) to NoOpFetcher(Provider.Claude),
+                ),
+            )
+        }
+
+        assertSame(existingClaude, auth.getById(Provider.Claude.id))
+        assertSame(existingGrok, registry[Provider.Grok].auth)
+        assertSame(existingGrokQuota, registry[Provider.Grok].quotaFetcher)
+        assertEquals(false, registry.availability(Provider.Claude.id).isReady)
+    }
+
+    @Test
     fun `runtime availability distinguishes missing and partial capabilities`() {
         val methods = AuthMethods(http = { error("No network expected") })
         val auth = ProviderAuthConnectorRegistry()

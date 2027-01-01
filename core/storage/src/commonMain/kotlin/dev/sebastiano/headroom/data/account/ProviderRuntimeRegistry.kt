@@ -265,6 +265,64 @@ public class ProviderRuntimeRegistry(
         return previous
     }
 
+    /**
+     * Replaces several provider runtimes as one validated lifecycle operation.
+     *
+     * Every requested pair is validated before existing registrations are touched. Existing
+     * runtimes must be complete; partial registrations are rejected to avoid silently discarding
+     * a capability installed by another subsystem. Persisted credentials are never modified.
+     *
+     * Returns the previous complete runtimes in the same order as [connectors], using null for
+     * providers that were not previously registered.
+     */
+    public fun replaceAll(
+        connectors: List<Pair<ProviderAuthConnector, QuotaFetcher>>,
+    ): List<ProviderRuntimeConnector?> {
+        if (connectors.isEmpty()) return emptyList()
+
+        val ids = connectors.map { (auth, quota) ->
+            require(auth.provider == quota.provider) {
+                "Authentication and quota connectors must target the same provider"
+            }
+            auth.provider.id
+        }
+        require(ids.distinct().size == ids.size) {
+            "A provider runtime may appear only once in a replacement batch"
+        }
+
+        val previous = connectors.map { (auth, _) ->
+            val id = auth.provider.id
+            val oldAuth = authentication.getById(id)
+            val oldQuota = quotas.getById(id)?.quotaFetcher
+            require((oldAuth == null) == (oldQuota == null)) {
+                "Cannot replace incomplete provider runtime $id"
+            }
+            if (oldAuth != null && oldQuota != null) {
+                ProviderRuntimeConnector(oldAuth, oldQuota)
+            } else {
+                null
+            }
+        }
+
+        connectors.forEach { (auth, _) ->
+            authentication.unregister(auth.provider.id)
+            quotaFetchers.unregister(auth.provider.id)
+        }
+        try {
+            registerAll(connectors)
+        } catch (failure: Throwable) {
+            // Remove any replacement halves before restoring the previous complete set.
+            connectors.forEach { (auth, _) ->
+                authentication.unregister(auth.provider.id)
+                quotaFetchers.unregister(auth.provider.id)
+            }
+            val restore = previous.filterNotNull().map { it.auth to it.quotaFetcher }
+            if (restore.isNotEmpty()) registerAll(restore)
+            throw failure
+        }
+        return previous
+    }
+
     /** Removes both runtime capabilities while retaining persisted account credentials. */
     public fun unregister(providerId: String): ProviderRuntimeConnector? {
         val existing = getById(providerId)
