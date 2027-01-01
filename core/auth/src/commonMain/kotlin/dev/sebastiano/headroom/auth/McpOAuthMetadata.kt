@@ -134,7 +134,7 @@ private fun requireHttpsUrl(value: String, label: String) {
     val authority = value.substringAfter("://", "").substringBefore('/').substringBefore('?')
     if (
         parsed?.scheme != "https" ||
-        parsed.host.isNullOrBlank() ||
+        parsed?.host.isNullOrBlank() ||
         '@' in authority ||
         '#' in value
     ) {
