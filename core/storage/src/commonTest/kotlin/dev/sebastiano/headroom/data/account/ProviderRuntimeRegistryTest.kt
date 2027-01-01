@@ -78,6 +78,36 @@ class ProviderRuntimeRegistryTest {
     }
 
     @Test
+    fun `runtime replacement preserves account credentials and returns previous connector`() = runTest {
+        val methods = AuthMethods(http = { error("No network expected") })
+        val store = InMemoryTokenStore()
+        val auth = ProviderAuthConnectorRegistry()
+        val quotas = QuotaFetchers(emptyList())
+        val registry = ProviderRuntimeRegistry(auth, quotas)
+        val originalAuth = ProviderAuthConnector(Provider.Claude, methods, store)
+        val originalQuota = NoOpFetcher(Provider.Claude)
+        registry.register(originalAuth, originalQuota)
+        val tokens = TokenSet(
+            provider = Provider.Claude,
+            kind = CredentialKind.OAuth,
+            accessToken = "existing-account-token",
+            refreshToken = "refresh",
+            expiresAt = null,
+        )
+        assertNotNull(originalAuth.persist("account-1", tokens, expectedRevision = null))
+
+        val replacementAuth = ProviderAuthConnector(Provider.Claude, methods, store)
+        val replacementQuota = NoOpFetcher(Provider.Claude)
+        val previous = registry.replace(replacementAuth, replacementQuota)
+
+        assertSame(originalAuth, previous?.auth)
+        assertSame(originalQuota, previous?.quotaFetcher)
+        assertSame(replacementAuth, registry[Provider.Claude].auth)
+        assertSame(replacementQuota, registry[Provider.Claude].quotaFetcher)
+        assertEquals("existing-account-token", registry[Provider.Claude].restore("account-1")?.accessToken)
+    }
+
+    @Test
     fun `failed runtime registration rolls back its quota half`() {
         val methods = AuthMethods(http = { error("No network expected") })
         val store = InMemoryTokenStore()

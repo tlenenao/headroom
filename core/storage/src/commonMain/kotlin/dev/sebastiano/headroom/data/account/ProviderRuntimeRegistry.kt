@@ -183,6 +183,51 @@ public class ProviderRuntimeRegistry(
         }
     }
 
+    /**
+     * Replaces a provider's operational connectors without touching its persisted credentials.
+     *
+     * A half-installed runtime is rejected rather than silently discarding an independently
+     * registered capability. If installation fails, the previous complete runtime is restored.
+     * The returned runtime is the one that was active before replacement, or null on first install.
+     */
+    public fun replace(
+        auth: ProviderAuthConnector,
+        quotaFetcher: QuotaFetcher,
+    ): ProviderRuntimeConnector? {
+        require(auth.provider == quotaFetcher.provider) {
+            "Authentication and quota connectors must target the same provider"
+        }
+        val id = auth.provider.id
+        val previousAuth = authentication.getById(id)
+        val previousQuota = quotas.getById(id)?.quotaFetcher
+        require((previousAuth == null) == (previousQuota == null)) {
+            "Cannot replace incomplete provider runtime $id"
+        }
+        val previous = if (previousAuth != null && previousQuota != null) {
+            ProviderRuntimeConnector(previousAuth, previousQuota)
+        } else {
+            null
+        }
+
+        if (previous != null) {
+            authentication.unregister(id)
+            quotaFetchers.unregister(id)
+        }
+        try {
+            register(auth, quotaFetcher)
+        } catch (failure: Throwable) {
+            // register() rolls back its own partial installation. Restore the prior pair only
+            // after confirming no replacement half remains.
+            authentication.unregister(id)
+            quotaFetchers.unregister(id)
+            if (previous != null) {
+                register(previous.auth, previous.quotaFetcher)
+            }
+            throw failure
+        }
+        return previous
+    }
+
     /** Removes both runtime capabilities while retaining persisted account credentials. */
     public fun unregister(providerId: String): ProviderRuntimeConnector? {
         val existing = getById(providerId)
