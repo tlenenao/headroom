@@ -123,8 +123,6 @@ public data class LiveAccount(
     val providerName: String,
     val label: String,
     val nickname: String? = null,
-    val isEnabled: Boolean = true,
-    val isDefault: Boolean = false,
     val quota: LiveQuota? = null,
     val error: LiveError? = null,
     val isKeyExpired: Boolean = false,
@@ -135,6 +133,8 @@ public data class LiveAccount(
     val attempts: List<LiveAttempt> = emptyList(),
     val needsCheck: Boolean = false,
     val mark: String? = null,
+    val isEnabled: Boolean = true,
+    val isDefault: Boolean = false,
 )
 
 /** What the last sync that worked found. */
