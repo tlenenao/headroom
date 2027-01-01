@@ -47,7 +47,7 @@ class HubDatabaseFormatTest {
                 generateSequence(1) { it + 1 }
                     .takeWhile { FORMATS.resolve("$it.sql").exists() }
                     .maxOrNull() ?: 0
-            assertTrue(version > highestSavedVersion, "$saved is missing. $help")
+            assertEquals(highestSavedVersion + 1, version, "$saved is missing. $help")
         }
     }
 
