@@ -41,7 +41,8 @@ public class PerplexityComputerQuotaFetcher(
             ?: return Failure(QuotaErrorKind.Network, "$PROVIDER_NAME initialization failed")
         if (initialized.statusCode !in 200..299) return statusFailure(initialized.statusCode)
         val sessionId = initialized.headers[SESSION_HEADER]
-        val sessionHeaders = if (sessionId.isNullOrBlank()) headers else headers + (SESSION_HEADER to sessionId)
+        val sessionHeaders = headers + (PROTOCOL_HEADER to PROTOCOL_VERSION) +
+            if (sessionId.isNullOrBlank()) emptyMap() else mapOf(SESSION_HEADER to sessionId)
 
         val notification = try {
             httpClient.execute(
@@ -96,6 +97,8 @@ public class PerplexityComputerQuotaFetcher(
         const val PROVIDER_NAME = "Perplexity Computer"
         const val MCP_URL = "https://www.perplexity.ai/rest/computer/mcp"
         const val SESSION_HEADER = "mcp-session-id"
+        const val PROTOCOL_HEADER = "MCP-Protocol-Version"
+        const val PROTOCOL_VERSION = "2025-03-26"
         const val INITIALIZE_REQUEST =
             """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"Headroom","version":"1.0"}}}"""
         const val INITIALIZED_NOTIFICATION =
@@ -117,6 +120,7 @@ private fun parseUsageToolResult(body: String): PerplexityComputerUsage? {
         ?: return null
     if (envelope["error"] != null) return null
     val result = envelope.objectOrNull("result") ?: return null
+    if (result.booleanOrNull("isError") == true) return null
     val structured = result.objectOrNull("structuredContent")
     if (structured != null) return structured.toUsage()
     val content = result["content"] as? JsonArray ?: return null
