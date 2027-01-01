@@ -63,7 +63,11 @@ public class EncryptedExternalCredentialStore(
         expectedRevision: Long,
     ): Boolean = mutex.withLock {
         val key = key(providerId, accountId)
-        if (read(key)?.revision != expectedRevision) return@withLock false
+        // The encrypted payload may be unreadable (for example after corruption or a
+        // key invalidation). The separately persisted revision still provides the CAS
+        // guard, so an explicit delete can remove that payload without weakening concurrency.
+        if (!prefs.contains(key)) return@withLock false
+        if (prefs.getLong(revisionKey(key), 0L) != expectedRevision) return@withLock false
         if (!prefs.edit().remove(key).commit()) {
             throw IOException("Could not delete the external credential")
         }

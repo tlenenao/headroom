@@ -59,6 +59,22 @@ class EncryptedExternalCredentialStoreTest {
     }
 
     @Test
+    fun `deletes unreadable encrypted payload using its persisted revision`() = runTest {
+        val prefs = context.getSharedPreferences("external_store_corrupt_test", Context.MODE_PRIVATE)
+        val store = EncryptedExternalCredentialStore(context, XorCipher, prefs)
+        val saved = store.save(credential(), expectedRevision = null)!!
+        val credentialKey = prefs.all.keys.single { it.startsWith("external:") }
+
+        // Simulate ciphertext corruption while retaining the independent CAS revision.
+        prefs.edit().putString(credentialKey, "not-valid-ciphertext").commit()
+        assertNull(store.load(saved.providerId, saved.accountId))
+
+        assertEquals(true, store.delete(saved.providerId, saved.accountId, saved.revision))
+        assertFalse(prefs.contains(credentialKey))
+        assertFalse(store.delete(saved.providerId, saved.accountId, saved.revision))
+    }
+
+    @Test
     fun `revision keeps increasing after deletion`() = runTest {
         val store = EncryptedExternalCredentialStore(
             context, XorCipher,
