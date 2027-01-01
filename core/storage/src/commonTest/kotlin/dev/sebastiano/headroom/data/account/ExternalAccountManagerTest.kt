@@ -18,6 +18,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 
 class ExternalAccountManagerTest {
@@ -27,7 +28,7 @@ class ExternalAccountManagerTest {
     fun tearDown() = db.close()
 
     @Test
-    fun `manager coordinates sign in refresh and local account removal`() = runTest {
+    fun `manager coordinates sign in refresh and local account removal`() = runTest(UnconfinedTestDispatcher()) {
         val providerId = ProviderId("community-provider")
         val credentialStore = InMemoryExternalCredentialStore()
         val auth = ExternalProviderAuthConnector(
