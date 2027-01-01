@@ -1,6 +1,7 @@
 package dev.sebastiano.headroom.data.account
 
 import dev.sebastiano.headroom.auth.AuthException
+import dev.sebastiano.headroom.auth.AuthMethods
 import dev.sebastiano.headroom.auth.CredentialExtras
 import dev.sebastiano.headroom.auth.CredentialKind
 import dev.sebastiano.headroom.auth.CredentialProvider
@@ -91,6 +92,41 @@ class AccountQuotaFetcherTest {
         val result = fetcherFor(claude).fetch(Account("a1", Provider.Claude, "sam"))
         assertEquals("access-a1", claude.seen.single().accessToken)
         assertEquals("a1", assertIs<QuotaResult.Success>(result).snapshot.accountId)
+    }
+
+    @Test
+    fun `runtime registry supplies the primary account credential source`() = runTest {
+        val runtimeStore = InMemoryTokenStore()
+        runtimeStore.save(
+            StoredCredential(
+                Provider.Claude,
+                "runtime-account",
+                CredentialKind.ApiKey,
+                "runtime-key",
+                null,
+                null,
+            ),
+            expectedRevision = null,
+        )
+        val recorders = Provider.entries.associateWith(::RecordingFetcher)
+        val quotas = QuotaFetchers(recorders.values.toList())
+        val runtime =
+            ProviderRuntimeRegistry(
+                AuthMethods(http = { error("No network expected") }).connectorRegistry(runtimeStore),
+                quotas,
+            )
+        // The legacy store is deliberately empty: once a runtime is supplied, its auth connector
+        // is the single source of truth for both primary and linked credentials.
+        val fetcher =
+            AccountQuotaFetcher(
+                CredentialProvider(store, emptyMap()),
+                quotas,
+                runtime = runtime,
+            )
+
+        fetcher.fetch(Account("runtime-account", Provider.Claude, "sam"))
+
+        assertEquals("runtime-key", recorders.getValue(Provider.Claude).seen.single().accessToken)
     }
 
     @Test
