@@ -1,5 +1,7 @@
 package dev.sebastiano.headroom.hub.client
 
+import dev.sebastiano.headroom.hub.protocol.AccountActivationChange
+import dev.sebastiano.headroom.hub.protocol.DefaultAccountChange
 import dev.sebastiano.headroom.hub.protocol.AccountChange
 import dev.sebastiano.headroom.hub.protocol.AccountOrder
 import dev.sebastiano.headroom.hub.protocol.HubAddress
@@ -421,6 +423,16 @@ private fun HttpRequestBuilder.describe(request: HubRequest) {
         is HubRequest.Remove -> {
             method = HttpMethod.Delete
             url.encodedPath = HubLivePaths.account(request.accountId)
+        }
+        is HubRequest.SetEnabled -> {
+            method = HttpMethod.Patch
+            url.encodedPath = HubLivePaths.activation(request.accountId)
+            setBody(HubJson.encodeToString(AccountActivationChange(request.enabled)))
+        }
+        is HubRequest.SetDefault -> {
+            method = HttpMethod.Put
+            url.encodedPath = HubLivePaths.DEFAULT_ACCOUNT
+            setBody(HubJson.encodeToString(DefaultAccountChange(request.provider, request.accountId)))
         }
         is HubRequest.Sort -> {
             method = HttpMethod.Put

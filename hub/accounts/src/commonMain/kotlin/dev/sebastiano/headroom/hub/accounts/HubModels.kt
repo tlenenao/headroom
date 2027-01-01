@@ -34,7 +34,7 @@ import kotlin.time.Instant
 public fun LiveAccount.toState(): AccountState? {
     val provider = Provider.fromId(provider) ?: return null
     return AccountState(
-        account = Account(id, provider, label, nickname),
+        account = Account(id, provider, label, nickname, isEnabled, isDefault),
         snapshot = quota?.toSnapshot(provider, this),
         lastError = error?.toModel(),
         isRefreshing = isRefreshing,

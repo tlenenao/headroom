@@ -120,6 +120,7 @@ internal class LiveFeed(
                 LiveCapability.CHANGE_SETTINGS,
                 LiveCapability.ADD_ACCOUNT,
                 LiveCapability.MOVE_ACCOUNTS,
+                LiveCapability.CHANGE_DEFAULT_ACCOUNT,
             )
     }
 }

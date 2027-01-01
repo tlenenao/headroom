@@ -12,6 +12,7 @@ import dev.sebastiano.headroom.model.Account
 import dev.sebastiano.headroom.model.AccountState
 import dev.sebastiano.headroom.model.AppSettings
 import dev.sebastiano.headroom.model.QuotaSnapshot
+import dev.sebastiano.headroom.model.Provider
 import dev.sebastiano.headroom.model.ResetAvailability
 import dev.sebastiano.headroom.model.SettingsRepository
 import dev.sebastiano.headroom.model.SyncFrequency
@@ -154,11 +155,15 @@ public class HubAccounts(private val live: HubLive, scope: CoroutineScope) : Acc
     override suspend fun relabelAccount(accountId: String, label: String): Unit = Unit
 
     override suspend fun setAccountEnabled(accountId: String, enabled: Boolean) {
-        throw UnsupportedOperationException("Change account activation on the hub is not supported by this protocol yet")
+        check(live.send(HubRequest.SetEnabled(accountId, enabled))) {
+            "The hub refused to change account activation"
+        }
     }
 
-    override suspend fun setDefaultAccount(provider: dev.sebastiano.headroom.model.Provider, accountId: String?) {
-        throw UnsupportedOperationException("Change the default account on the hub is not supported by this protocol yet")
+    override suspend fun setDefaultAccount(provider: Provider, accountId: String?) {
+        check(live.send(HubRequest.SetDefault(provider.id, accountId))) {
+            "The hub refused to change the default account"
+        }
     }
 
     private fun accountsOf(view: HubView?): List<AccountState> {
