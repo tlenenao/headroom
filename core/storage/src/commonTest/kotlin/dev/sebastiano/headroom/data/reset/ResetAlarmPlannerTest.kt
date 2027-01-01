@@ -133,7 +133,7 @@ class ResetAlarmPlannerTest {
             lastError = null,
         )
 
-        val alarms = ResetAlarmPlanner.plan(listOf(external), now) { _, _ -> true }
+        val alarms = ResetAlarmPlanner.planExternal(listOf(external), now) { _, _ -> true }
 
         assertEquals(1, alarms.size)
         assertEquals("external-1", alarms.single().accountId)
@@ -157,8 +157,8 @@ class ResetAlarmPlannerTest {
             QuotaErrorKind.Auth,
         )
 
-        assertEquals(emptyList(), ResetAlarmPlanner.plan(listOf(disabled), now) { _, _ -> true })
-        assertEquals(emptyList(), ResetAlarmPlanner.plan(listOf(expired), now) { _, _ -> true })
+        assertEquals(emptyList(), ResetAlarmPlanner.planExternal(listOf(disabled), now) { _, _ -> true })
+        assertEquals(emptyList(), ResetAlarmPlanner.planExternal(listOf(expired), now) { _, _ -> true })
     }
 
 }

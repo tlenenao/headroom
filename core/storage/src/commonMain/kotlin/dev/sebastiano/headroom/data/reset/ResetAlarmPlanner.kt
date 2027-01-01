@@ -60,7 +60,7 @@ public object ResetAlarmPlanner {
             }
 
     /** Plans reset checks for dynamic providers without converting them to the built-in Provider enum. */
-    public fun plan(
+    public fun planExternal(
         accounts: List<ExternalAccountState>,
         now: Instant,
         isEnabled: (accountId: String, window: QuotaWindow) -> Boolean,

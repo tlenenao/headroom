@@ -518,7 +518,7 @@ public class DataGraph(
                 enabled[accountId to window.id] == true
             }
         val externalAlarms =
-            ResetAlarmPlanner.plan(externalAccounts, clock()) { accountId, window ->
+            ResetAlarmPlanner.planExternal(externalAccounts, clock()) { accountId, window ->
                 alertPreferences.isEnabled(accountId, window).first()
             }
         scheduler.replaceAll(clock(), alarms + externalAlarms)
