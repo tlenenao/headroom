@@ -11,6 +11,8 @@ import dev.sebastiano.headroom.model.QuotaErrorKind
 import dev.sebastiano.headroom.model.QuotaResult
 import dev.sebastiano.headroom.quota.ProviderAuthenticationMethod
 import dev.sebastiano.headroom.quota.ProviderCredentials
+import dev.sebastiano.headroom.quota.ProviderConnector
+import dev.sebastiano.headroom.quota.ProviderConnectorMetadata
 import dev.sebastiano.headroom.quota.QuotaFetcher
 import dev.sebastiano.headroom.quota.QuotaFetchers
 import kotlin.test.Test
@@ -54,26 +56,35 @@ class ProviderRuntimeRegistryTest {
     }
 
     @Test
-    fun `runtime registry rejects missing quota connector instead of advertising partial provider`() {
-        val auth = AuthMethods(http = { error("No network expected") })
-            .connectorRegistry(InMemoryTokenStore())
-        val quotas = QuotaFetchers(Provider.entries.dropLast(1).map(::NoOpFetcher))
-
-        assertFailsWith<IllegalArgumentException> { ProviderRuntimeRegistry(auth, quotas) }
-    }
-
-    @Test
-    fun `runtime registry rejects quota connector without matching authentication connector`() {
+    fun `runtime registry observes providers registered after construction`() {
         val methods = AuthMethods(http = { error("No network expected") })
         val store = InMemoryTokenStore()
-        val auth =
-            ProviderAuthConnectorRegistry(
-                Provider.entries.dropLast(1).map { ProviderAuthConnector(it, methods, store) },
-            )
-        val quotas = QuotaFetchers(Provider.entries.map(::NoOpFetcher))
+        val auth = ProviderAuthConnectorRegistry()
+        val quotas = QuotaFetchers(emptyList())
+        val registry = ProviderRuntimeRegistry(auth, quotas)
+        val connector = ProviderAuthConnector(Provider.Claude, methods, store)
 
-        assertNotNull(quotas.getOrNull(Provider.MuseWeb))
-        assertFailsWith<IllegalArgumentException> { ProviderRuntimeRegistry(auth, quotas) }
+        auth.register(connector)
+        assertEquals(null, registry.getById(Provider.Claude.id))
+        assertEquals(emptyList(), registry.all())
+        assertFailsWith<NoSuchElementException> { registry[Provider.Claude] }
+
+        val fetcher = NoOpFetcher(Provider.Claude)
+        quotas.connectors.register(
+            object : ProviderConnector {
+                override val provider: Provider = Provider.Claude
+                override val quotaFetcher: QuotaFetcher = fetcher
+                override val metadata = ProviderConnectorMetadata(
+                    id = provider.id,
+                    displayName = provider.displayName,
+                    authenticationMethods = setOf(ProviderAuthenticationMethod.BrowserOAuth),
+                )
+            },
+        )
+
+        assertSame(connector, registry[Provider.Claude].auth)
+        assertSame(fetcher, registry[Provider.Claude].quotaFetcher)
+        assertEquals(listOf(Provider.Claude.id), registry.all().map { it.provider.id })
     }
 
     @Test
