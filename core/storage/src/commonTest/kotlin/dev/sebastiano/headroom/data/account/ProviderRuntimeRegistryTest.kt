@@ -100,6 +100,49 @@ class ProviderRuntimeRegistryTest {
     }
 
     @Test
+    fun `runtime registry installs a batch of providers together`() {
+        val methods = AuthMethods(http = { error("No network expected") })
+        val store = InMemoryTokenStore()
+        val auth = ProviderAuthConnectorRegistry()
+        val quotas = QuotaFetchers(emptyList())
+        val registry = ProviderRuntimeRegistry(auth, quotas)
+        val claudeAuth = ProviderAuthConnector(Provider.Claude, methods, store)
+        val grokAuth = ProviderAuthConnector(Provider.Grok, methods, store)
+        val claudeQuota = NoOpFetcher(Provider.Claude)
+        val grokQuota = NoOpFetcher(Provider.Grok)
+
+        registry.registerAll(listOf(claudeAuth to claudeQuota, grokAuth to grokQuota))
+
+        assertSame(claudeAuth, registry[Provider.Claude].auth)
+        assertSame(grokAuth, registry[Provider.Grok].auth)
+        assertEquals(setOf(Provider.Claude, Provider.Grok), registry.all().map { it.provider }.toSet())
+    }
+
+    @Test
+    fun `runtime batch preflight rejects duplicate providers without partial installation`() {
+        val methods = AuthMethods(http = { error("No network expected") })
+        val auth = AuthMethods(http = { error("No network expected") })
+            .connectorRegistry(InMemoryTokenStore())
+        val quotas = QuotaFetchers(emptyList())
+        val registry = ProviderRuntimeRegistry(auth, quotas)
+        val first = ProviderAuthConnector(Provider.Claude, methods, InMemoryTokenStore())
+        val duplicate = ProviderAuthConnector(Provider.Claude, methods, InMemoryTokenStore())
+
+        assertFailsWith<IllegalArgumentException> {
+            registry.registerAll(
+                listOf(
+                    first to NoOpFetcher(Provider.Claude),
+                    duplicate to NoOpFetcher(Provider.Claude),
+                ),
+            )
+        }
+
+        assertEquals(null, registry.getById(Provider.Claude.id))
+        assertEquals(null, quotas.getOrNull(Provider.Claude))
+        assertEquals(Provider.entries.map { it.id }.toSet(), auth.all().map { it.provider.id }.toSet())
+    }
+
+    @Test
     fun `runtime account lifecycle isolates two accounts of the same provider`() = runTest {
         val registry = runtimeRegistry()
         val connector = registry[Provider.MuseWeb]
