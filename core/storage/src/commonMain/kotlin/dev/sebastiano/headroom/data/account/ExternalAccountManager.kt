@@ -26,10 +26,23 @@ public class ExternalAccountManager(
     // Serialize account creation and permanent deletion so a late sign-in cannot resurrect a
     // credential or catalogue row after the user has removed that account.
     private val lifecycleMutex = Mutex()
+    private val accountLifecycleLocks = mutableMapOf<String, Mutex>()
+
+    private suspend fun <T> withAccountLifecycleLock(
+        providerId: ProviderId,
+        accountId: String,
+        operation: suspend () -> T,
+    ): T {
+        val key = "${providerId.value}:$accountId"
+        val accountLock = lifecycleMutex.withLock {
+            accountLifecycleLocks.getOrPut(key) { Mutex() }
+        }
+        return accountLock.withLock { operation() }
+    }
 
     /** Signs in, then publishes the account in the persistent account catalogue. */
     public suspend fun signIn(providerId: ProviderId, accountId: String): ExternalAccount =
-        lifecycleMutex.withLock {
+        withAccountLifecycleLock(providerId, accountId) {
         require(accountId.isNotBlank()) { "Account id cannot be blank" }
         val runtime = runtimes.getExternalRuntimeById(providerId)
             ?: error("No complete external runtime is installed for $providerId")
@@ -77,8 +90,10 @@ public class ExternalAccountManager(
     }
 
     /** Removes local credentials and metadata. This does not claim remote token revocation. */
-    public suspend fun removeAccount(accountId: String) = lifecycleMutex.withLock {
-        val account = accounts.accounts.value.firstOrNull { it.id == accountId } ?: return@withLock
+    public suspend fun removeAccount(accountId: String) {
+        val initialAccount = accounts.accounts.value.firstOrNull { it.id == accountId } ?: return
+        withAccountLifecycleLock(initialAccount.providerId, accountId) {
+        val account = accounts.accounts.value.firstOrNull { it.id == accountId } ?: return@withAccountLifecycleLock
         val runtime = runtimes.getExternalRuntimeById(account.providerId)
         if (runtime != null) {
             val removed = runtime.removeAccount(accountId)
@@ -104,6 +119,7 @@ public class ExternalAccountManager(
             }
         }
         accounts.removeAccount(accountId)
+        }
     }
 
     /**
