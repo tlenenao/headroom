@@ -122,3 +122,20 @@ ZCode/Cursor) avec parent account id, namespace stable, ownership check et suppr
 **Prochaine tâche concrète :** intégrer `LinkedCredentialNamespace` à `SignInManager` et au
 runtime : lecture canonique avec fallback legacy, validation du parent/provider, persistance CAS,
 suppression ciblée et suppression groupée avec le compte parent.
+
+
+### Raccordement générique des credentials liés à SignInManager
+
+- Ajout de `signInToLinkedCredential(accountId, namespaceId, tokens)` avec résolution
+  dans les namespaces enregistrés, validation du provider parent, détection des doublons
+  inter-comptes, persistance canonique avec CAS et rafraîchissement du parent.
+- Les méthodes ZCode/Cursor sont conservées comme wrappers de compatibilité.
+- Migration opportuniste : lecture de l'identifiant historique si la clé canonique est absente,
+  écriture canonique avant suppression de l'ancienne clé. La déconnexion supprime les clés
+  canoniques et historiques de chaque namespace enregistré.
+- Tests ajoutés pour migration et refus des namespaces inconnus. Tests non exécutés.
+- Limite : la restauration, validation et actualisation indépendantes des credentials liés
+  ne sont pas encore exposées par le runtime.
+
+**Prochaine tâche :** API runtime générique de cycle de vie des credentials liés, puis
+suppression indépendante et couverture des conflits de révision.

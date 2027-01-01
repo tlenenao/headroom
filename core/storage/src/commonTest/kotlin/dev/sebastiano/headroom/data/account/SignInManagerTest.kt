@@ -289,6 +289,38 @@ class SignInManagerTest {
     private val cursorTokens =
         TokenSet(Provider.Grok, CredentialKind.OAuth, "cursor-access", "cursor-refresh", null)
 
+
+    @Test
+    fun `generic linked credentials migrate legacy ids to canonical ids`() = runTest {
+        val store = InMemoryTokenStore()
+        val accounts = MemoryAccounts()
+        val manager = SignInManager(store, accounts) { "z1" }
+        manager.complete(zCodeTokens.copy(kind = CredentialKind.ApiKey, accessToken = "api-key"))
+        val legacyId = ZCodeCredential.idFor("z1")
+        store.save(zCodeTokens.toCredential(legacyId), expectedRevision = null)
+
+        manager.signInToLinkedCredential("z1", "zcode", zCodeTokens.copy(accessToken = "business-new"))
+
+        val canonicalId = LinkedCredentialNamespace("zcode").storageId("z1")
+        assertEquals("business-new", store.load(canonicalId)?.accessToken)
+        assertNull(store.load(legacyId))
+        assertEquals("api-key", store.load("z1")?.accessToken)
+        assertEquals(listOf<String?>("z1"), accounts.refreshed)
+    }
+
+    @Test
+    fun `generic linked credentials reject unknown namespaces`() = runTest {
+        val store = InMemoryTokenStore()
+        val accounts = MemoryAccounts()
+        val manager = SignInManager(store, accounts) { "z1" }
+        manager.complete(zCodeTokens.copy(kind = CredentialKind.ApiKey, accessToken = "api-key"))
+
+        assertFailsWith<NoSuchElementException> {
+            manager.signInToLinkedCredential("z1", "unregistered", zCodeTokens)
+        }
+        assertNull(store.load(LinkedCredentialNamespace("zcode").storageId("z1")))
+    }
+
     @Test
     fun `a Cursor sign-in is stored next to the Grok account and refreshes it`() = runTest {
         val store = InMemoryTokenStore()
