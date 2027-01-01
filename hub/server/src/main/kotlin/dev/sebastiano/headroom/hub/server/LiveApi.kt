@@ -67,7 +67,8 @@ internal class LiveApi(
                     val provider = Provider.fromId(change.provider) ?: return@change false
                     if (change.accountId != null) {
                         val target = accounts.repository.current().firstOrNull { it.account.id == change.accountId }
-                        if (target?.account?.provider != provider || !target.account.isEnabled) return@change false
+                            ?: return@change false
+                        if (target.account.provider != provider || !target.account.isEnabled) return@change false
                     }
                     accounts.repository.setDefaultAccount(provider, change.accountId)
                     true
