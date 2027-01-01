@@ -121,8 +121,7 @@ private fun JsonObject.toWindows(): List<dev.sebastiano.headroom.model.QuotaWind
                     usedPercent = percent.coerceIn(0.0, 100.0),
                     resetsAt = window.nonBlankStringOrNull("resets_at")?.let(::parseInstantOrNull),
                     length = ONE_WEEK,
-                    isSecondary = true,
-                ),
+                ).copy(isSecondary = true),
             )
         }
     }
