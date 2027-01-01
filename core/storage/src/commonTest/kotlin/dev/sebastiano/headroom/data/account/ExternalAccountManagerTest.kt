@@ -48,11 +48,15 @@ class ExternalAccountManagerTest {
                 )
             },
         )
+        var throwForAccount: String? = null
         var quotaResult: ProviderQuotaResult =
             ProviderQuotaResult.Failure(QuotaErrorKind.Unknown, "temporary failure")
         val fetcher = object : ProviderQuotaFetcher {
             override val providerId = providerId
-            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult = quotaResult
+            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult {
+                if (credentials.accountId == throwForAccount) error("provider adapter failed")
+                return quotaResult
+            }
         }
         val authRegistry = ExternalProviderAuthConnectorRegistry()
         val quotaRegistry = ProviderQuotaFetcherRegistry()
@@ -90,14 +94,20 @@ class ExternalAccountManagerTest {
                 fetchedAt = fetchedAt,
             ),
         )
+        manager.signIn(providerId, "account-2")
+        throwForAccount = "remote-account-2"
         manager.setAccountEnabled("account-1", false)
-        assertEquals(emptyMap(), manager.refreshEnabledAccounts())
+        assertEquals(setOf("account-2"), manager.refreshEnabledAccounts().keys)
         manager.setAccountEnabled("account-1", true)
         val batchResults = manager.refreshEnabledAccounts()
-        assertEquals("account-1", batchResults.keys.single())
+        assertEquals(setOf("account-1", "account-2"), batchResults.keys)
         assertEquals(
             "Community Pro",
             (batchResults.getValue("account-1") as ProviderQuotaResult.Success).snapshot.planLabel,
+        )
+        assertEquals(
+            QuotaErrorKind.Unknown,
+            (batchResults.getValue("account-2") as ProviderQuotaResult.Failure).kind,
         )
         assertEquals("Community Pro", quotas.accounts.value.single().snapshot?.planLabel)
         assertEquals(37.0, quotas.accounts.value.single().snapshot?.windows?.single()?.usedPercent)

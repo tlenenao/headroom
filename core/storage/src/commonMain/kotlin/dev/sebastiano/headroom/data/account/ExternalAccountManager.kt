@@ -8,7 +8,6 @@ import dev.sebastiano.headroom.model.ExternalQuotaSnapshot
 import dev.sebastiano.headroom.model.QuotaErrorKind
 import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.quota.ProviderQuotaResult
-import kotlinx.coroutines.CancellationException
 
 /**
  * Coordinates persisted external account metadata with the installed authentication/quota runtime.
@@ -94,18 +93,7 @@ public class ExternalAccountManager(
                 quotas.recordFailure(account.id, failure.kind)
                 results[account.id] = failure
             } else {
-                results[account.id] =
-                    try {
-                        refresh(account.id)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        quotas.recordFailure(account.id, QuotaErrorKind.Unknown)
-                        ProviderQuotaResult.Failure(
-                            QuotaErrorKind.Unknown,
-                            "External quota refresh failed unexpectedly",
-                        )
-                    }
+                results[account.id] = refresh(account.id)
             }
         }
         return results
