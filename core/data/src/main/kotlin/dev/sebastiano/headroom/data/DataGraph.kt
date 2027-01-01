@@ -9,6 +9,8 @@ import androidx.work.WorkerFactory
 import dev.sebastiano.headroom.auth.AuthMethods
 import dev.sebastiano.headroom.auth.ExternalCredentialStore
 import dev.sebastiano.headroom.auth.ExternalProviderAuthConnector
+import dev.sebastiano.headroom.auth.ExternalProviderAuthenticator
+import dev.sebastiano.headroom.auth.ExternalCredentialProvider
 import dev.sebastiano.headroom.auth.ProviderAuthConnector
 import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.TokenStore
@@ -56,6 +58,7 @@ import dev.sebastiano.headroom.hub.client.HubConnector
 import dev.sebastiano.headroom.hub.client.NetworkHubConnector
 import dev.sebastiano.headroom.model.AlertPreferences
 import dev.sebastiano.headroom.model.ExternalAccountState
+import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.model.PromptDismissals
 import dev.sebastiano.headroom.model.ResetAttempts
 import dev.sebastiano.headroom.model.ResetEventLog
@@ -246,6 +249,25 @@ public class DataGraph(
             accounts = storage.externalAccounts(scope),
             runtimes = providerRuntime,
             quotas = externalQuotaRepository,
+        )
+
+    /**
+     * Creates an external auth connector backed by this graph's encrypted credential store.
+     *
+     * Provider modules should use this factory rather than constructing a connector with an
+     * independent store: sign-in, refresh and account removal then share the same persisted
+     * credential namespace owned by this application graph.
+     */
+    public fun createExternalProviderAuthConnector(
+        providerId: ProviderId,
+        authenticator: ExternalProviderAuthenticator,
+        credentialProvider: ExternalCredentialProvider? = null,
+    ): ExternalProviderAuthConnector =
+        ExternalProviderAuthConnector(
+            providerId = providerId,
+            store = externalCredentialStore,
+            authenticator = authenticator,
+            credentialProvider = credentialProvider,
         )
 
     /** Installs a complete open-ended provider runtime using the graph's encrypted credential store. */
