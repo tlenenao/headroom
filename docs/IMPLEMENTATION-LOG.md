@@ -170,3 +170,16 @@ explicites et couvrir les conflits CAS et les erreurs de stockage.
 - Tests non exécutés pendant cette tranche.
 
 **Prochaine tâche :** raccorder les consommateurs de connexion ZCode/Cursor à `signInToLinkedCredential` (les wrappers ne doivent subsister que pour compatibilité), puis compléter le nettoyage idempotent parent/enfant et les tests CAS/migration.
+
+
+### Suppression parent/enfant via le cycle de vie des credentials liés
+
+- La suppression d'un credential lié vérifie désormais que son `accountId` correspond exactement à l'identifiant canonique ou legacy calculé depuis le parent demandé. Un credential placé sous la clé d'un parent mais déclarant un autre parent est refusé et conservé.
+- `SignInManager.signOut` délègue maintenant la suppression des enfants à `removeLinked(parent, namespace)` du connecteur runtime (ou auth en compatibilité), au lieu de supprimer leurs clés comme de simples comptes indépendants.
+- La suppression parent/enfant reste sérialisée avec les sign-ins secondaires par le verrou existant, ce qui empêche un sign-in en cours de recréer un enfant après le sign-out.
+- Test ajouté : refus de supprimer un credential forgé qui revendique un autre parent, avec vérification que le secret reste intact.
+- Fichiers : `ProviderAuthConnector.kt`, `SignInManager.kt`, `ProviderAuthConnectorTest.kt`.
+- Commits : `72cbbb23`, `df1057c3`, `8fd8fed7`, `25e98d42`.
+- Tests/build/CI non exécutés pendant cette tranche.
+
+**Prochaine tâche :** compléter la migration legacy en lecture/restauration sans sign-in interactif, puis ajouter les états de compte actif/inactif et les règles de sélection déterministe au niveau repository/runtime.
