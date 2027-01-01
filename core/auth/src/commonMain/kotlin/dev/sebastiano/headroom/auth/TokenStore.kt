@@ -79,4 +79,11 @@ public class InMemoryTokenStore : TokenStore {
     override suspend fun delete(accountId: String) {
         mutex.withLock { credentials.remove(accountId) }
     }
+
+    override suspend fun delete(accountId: String, expectedRevision: Long): Boolean =
+        mutex.withLock {
+            if (credentials[accountId]?.revision != expectedRevision) return@withLock false
+            credentials.remove(accountId)
+            true
+        }
 }
