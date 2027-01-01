@@ -1,6 +1,9 @@
 package dev.sebastiano.headroom.data.account
 
+import dev.sebastiano.headroom.auth.AuthMethod
 import dev.sebastiano.headroom.auth.ProviderAuthConnector
+import dev.sebastiano.headroom.auth.StoredCredential
+import dev.sebastiano.headroom.auth.TokenSet
 import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.model.Provider
 import dev.sebastiano.headroom.quota.ProviderConnectorMetadata
@@ -19,6 +22,28 @@ public class ProviderRuntimeConnector internal constructor(
     public val quotaFetcher: QuotaFetcher,
 ) {
     public val provider: Provider = auth.provider
+
+    /** Starts the provider's actual local or remote sign-in flow. */
+    public fun beginSignIn(remote: Boolean = false): AuthMethod = auth.beginSignIn(remote)
+
+    /** Saves credentials under this account id, preserving the store's compare-and-swap revision. */
+    public suspend fun persist(
+        accountId: String,
+        tokens: TokenSet,
+        expectedRevision: Long?,
+    ): StoredCredential? = auth.persist(accountId, tokens, expectedRevision)
+
+    /** Restores exactly one account's credential without refreshing or touching another account. */
+    public suspend fun restore(accountId: String): StoredCredential? = auth.restore(accountId)
+
+    /** Returns a valid credential, refreshing only this account when necessary. */
+    public suspend fun validate(accountId: String): StoredCredential = auth.validate(accountId)
+
+    /** Explicitly refreshes this account's credential when expired. */
+    public suspend fun refresh(accountId: String): StoredCredential = auth.refresh(accountId)
+
+    /** Removes only this account's local credential; provider-side revocation is not implied. */
+    public suspend fun removeAccount(accountId: String) = auth.removeAccount(accountId)
 
     public val metadata: ProviderConnectorMetadata =
         ProviderConnectorMetadata(
