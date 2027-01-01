@@ -10,6 +10,8 @@ import dev.sebastiano.headroom.model.QuotaErrorKind
 import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.quota.ProviderQuotaResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -79,8 +81,16 @@ public class ExternalAccountManager(
         try {
             accounts.addAccount(account)
         } catch (failure: Throwable) {
-            // Do not leave a credential with no discoverable account record after a failed insert.
-            runtime.removeAccount(accountId)
+            // addAccount() is suspending: cancellation can arrive after the runtime has already
+            // persisted the credential. Complete the compensating deletion despite cancellation,
+            // while preserving the original insert/cancellation failure for the caller.
+            try {
+                withContext(NonCancellable) {
+                    runtime.removeAccount(accountId)
+                }
+            } catch (_: Throwable) {
+                // Preserve the original failure; a cleanup failure must not mask cancellation.
+            }
             throw failure
         }
         account
