@@ -23,6 +23,7 @@ import dev.sebastiano.headroom.quota.ProviderQuotaResult
 import dev.sebastiano.headroom.quota.ProviderCredentials
 import dev.sebastiano.headroom.model.QuotaErrorKind
 import kotlinx.coroutines.CancellationException
+import kotlinx.io.IOException
 
 /**
  * Complete operational connector for one provider. It joins the independently implemented
@@ -121,7 +122,21 @@ public class ExternalProviderRuntimeConnector internal constructor(
             refreshToken = credential.refreshToken,
             providerAccountId = credential.providerAccountId,
         )
-        val result = quotaFetcher.fetch(credentials)
+        val result = try {
+            quotaFetcher.fetch(credentials)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: AuthException) {
+            return ProviderQuotaResult.Failure(
+                kind = failure.toQuotaErrorKind(),
+                message = failure.message ?: "External provider quota authentication failed",
+            )
+        } catch (failure: IOException) {
+            return ProviderQuotaResult.Failure(
+                kind = QuotaErrorKind.Network,
+                message = failure.message ?: "External provider quota request failed",
+            )
+        }
         if (result is ProviderQuotaResult.Success) {
             require(result.snapshot.providerId == providerId && result.snapshot.accountId == accountId) {
                 "External quota fetcher returned a snapshot for a different provider account"

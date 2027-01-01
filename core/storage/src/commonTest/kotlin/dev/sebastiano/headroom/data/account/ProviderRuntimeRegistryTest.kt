@@ -539,6 +539,45 @@ class ProviderRuntimeRegistryTest {
         assertEquals("The sign-in for account local-account expired", result.message)
     }
 
+    @Test
+    fun `external runtime converts quota transport and auth exceptions into typed failures`() = runTest {
+        val providerId = ProviderId("external-provider")
+        val store = InMemoryExternalCredentialStore()
+        val auth = ExternalProviderAuthConnector(
+            providerId = providerId,
+            store = store,
+            authenticator = ExternalProviderAuthenticator { accountId ->
+                ExternalStoredCredential(
+                    providerId = providerId,
+                    accountId = accountId,
+                    accessToken = "access-token",
+                )
+            },
+        )
+        val networkFetcher = object : ProviderQuotaFetcher {
+            override val providerId: ProviderId = providerId
+            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult {
+                throw AuthException.Network("Provider temporarily unavailable")
+            }
+        }
+        val accessFetcher = object : ProviderQuotaFetcher {
+            override val providerId: ProviderId = providerId
+            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult {
+                throw AuthException.Rejected(403, "forbidden", "Provider access denied")
+            }
+        }
+        val networkRuntime = ExternalProviderRuntimeConnector(auth, networkFetcher)
+        networkRuntime.signIn("local-account")
+        val network = networkRuntime.fetchQuota("local-account")
+        assertEquals(QuotaErrorKind.Network, (network as ProviderQuotaResult.Failure).kind)
+        assertEquals("Provider temporarily unavailable", network.message)
+
+        val accessRuntime = ExternalProviderRuntimeConnector(auth, accessFetcher)
+        val access = accessRuntime.fetchQuota("local-account")
+        assertEquals(QuotaErrorKind.Access, (access as ProviderQuotaResult.Failure).kind)
+        assertEquals("Provider access denied", access.message)
+    }
+
     private fun runtimeRegistry(): ProviderRuntimeRegistry =
         ProviderRuntimeRegistry(
             AuthMethods(http = { error("No network expected") })
