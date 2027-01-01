@@ -130,6 +130,27 @@ class AccountQuotaFetcherTest {
     }
 
     @Test
+    fun `an incomplete runtime never falls back to quota-only or legacy credentials`() = runTest {
+        saveCredential("legacy-account", Provider.Claude)
+        val quota = RecordingFetcher(Provider.Claude)
+        val quotas = QuotaFetchers(listOf(quota))
+        val runtime = ProviderRuntimeRegistry(
+            AuthMethods(http = { error("No network expected") }).connectorRegistry(InMemoryTokenStore()),
+            quotas,
+        )
+        val fetcher = AccountQuotaFetcher(
+            CredentialProvider(store, emptyMap()),
+            quotas,
+            runtime = runtime,
+        )
+
+        val result = fetcher.fetch(Account("legacy-account", Provider.Claude, "sam"))
+
+        assertEquals(QuotaErrorKind.Unknown, assertIs<QuotaResult.Failure>(result).kind)
+        assertEquals(emptyList(), quota.seen)
+    }
+
+    @Test
     fun `Codex sends the ChatGPT account id`() = runTest {
         val codex = RecordingFetcher(Provider.Codex)
         saveCredential(
