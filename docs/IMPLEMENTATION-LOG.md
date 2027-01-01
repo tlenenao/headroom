@@ -156,3 +156,17 @@ suppression indépendante et couverture des conflits de révision.
 **Prochaine tâche :** raccorder les consommateurs de ZCode/Cursor au runtime générique
 (`restoreLinked`/`validateLinked`), puis rendre les politiques de suppression parent/enfant
 explicites et couvrir les conflits CAS et les erreurs de stockage.
+
+
+### Raccordement des lectures de credentials liés au runtime
+
+- `AccountQuotaFetcher` reçoit désormais le `ProviderRuntimeRegistry` depuis `DataGraph`.
+- Les lectures/refresh des credentials secondaires ZCode et Cursor passent par `validateLinked(parentAccountId, namespace)` au lieu de demander directement un credential à `CredentialProvider` avec un identifiant spécifique.
+- Les identifiants historiques restent utilisables via le fallback du namespace ; les chemins de quota gardent leurs comportements tolérants aux erreurs et leurs délais de sync.
+- `ProviderAuthConnector.restoreLinked` vérifie maintenant que l'identifiant stocké correspond exactement à la clé canonique ou legacy dérivée du parent. Un credential déposé sous la clé d'un parent mais déclarant un autre propriétaire est rejeté avant validation/refresh.
+- Test ajouté : rejet d'un credential lié dont le champ propriétaire désigne un autre parent.
+- Fichiers modifiés : `ProviderAuthConnector.kt`, `AccountQuotaFetcher.kt`, `DataGraph.kt`, `ProviderAuthConnectorTest.kt`.
+- Commits : `b7777a2b`, `13742696`, `c8d2b83a`, `92d0e8e1`.
+- Tests non exécutés pendant cette tranche.
+
+**Prochaine tâche :** raccorder les consommateurs de connexion ZCode/Cursor à `signInToLinkedCredential` (les wrappers ne doivent subsister que pour compatibilité), puis compléter le nettoyage idempotent parent/enfant et les tests CAS/migration.
