@@ -4,6 +4,8 @@ import dev.sebastiano.headroom.auth.AuthMethods
 import dev.sebastiano.headroom.auth.InMemoryTokenStore
 import dev.sebastiano.headroom.auth.ProviderAuthConnector
 import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
+import dev.sebastiano.headroom.auth.CredentialKind
+import dev.sebastiano.headroom.auth.TokenSet
 import dev.sebastiano.headroom.model.Provider
 import dev.sebastiano.headroom.model.QuotaErrorKind
 import dev.sebastiano.headroom.model.QuotaResult
@@ -16,6 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertSame
+import kotlinx.coroutines.test.runTest
 
 class ProviderRuntimeRegistryTest {
     @Test
@@ -73,6 +76,30 @@ class ProviderRuntimeRegistryTest {
         assertFailsWith<IllegalArgumentException> { ProviderRuntimeRegistry(auth, quotas) }
     }
 
+    @Test
+    fun `runtime account lifecycle isolates two accounts of the same provider`() = runTest {
+        val registry = runtimeRegistry()
+        val connector = registry[Provider.MuseWeb]
+        val first =
+            TokenSet(
+                provider = Provider.MuseWeb,
+                kind = CredentialKind.WebSession,
+                accessToken = "cookie-account-one",
+                refreshToken = null,
+                expiresAt = null,
+            )
+        val second = first.copy(accessToken = "cookie-account-two")
+
+        assertNotNull(connector.persist("account-one", first, expectedRevision = null))
+        assertNotNull(connector.persist("account-two", second, expectedRevision = null))
+        assertEquals("cookie-account-one", connector.restore("account-one")?.accessToken)
+        assertEquals("cookie-account-two", connector.restore("account-two")?.accessToken)
+
+        connector.removeAccount("account-one")
+
+        assertEquals(null, connector.restore("account-one"))
+        assertEquals("cookie-account-two", connector.restore("account-two")?.accessToken)
+    }
     private fun runtimeRegistry(): ProviderRuntimeRegistry =
         ProviderRuntimeRegistry(
             AuthMethods(http = { error("No network expected") })
