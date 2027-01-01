@@ -114,6 +114,7 @@ internal fun HomeScaffold(
     onRefreshExternalAccount: suspend (String) -> Unit = {},
     onRemoveExternalAccount: suspend (String) -> Unit = {},
     onReconnectExternalAccount: suspend (String) -> Unit = {},
+    onSetExternalAccountEnabled: suspend (String, Boolean) -> Unit = { _, _ -> },
     externalQuotaHistory: (String, String) -> Flow<List<UsagePoint>> = { _, _ -> kotlinx.coroutines.flow.flowOf(emptyList()) },
     onSelectAccount: (String) -> Unit,
     onAlertChange: (String, String, Boolean) -> Unit,
@@ -196,6 +197,7 @@ internal fun HomeScaffold(
                             onRefreshExternalAccount = onRefreshExternalAccount,
                             onRemoveExternalAccount = onRemoveExternalAccount,
                             onReconnectExternalAccount = onReconnectExternalAccount,
+                            onSetExternalAccountEnabled = onSetExternalAccountEnabled,
                             externalQuotaHistory = externalQuotaHistory,
                             onSelectAccount = onSelectAccount,
                             onSortChange = onSortChange,
@@ -330,6 +332,7 @@ private fun OverviewPanes(
     onRefreshExternalAccount: suspend (String) -> Unit,
     onRemoveExternalAccount: suspend (String) -> Unit,
     onReconnectExternalAccount: suspend (String) -> Unit,
+    onSetExternalAccountEnabled: suspend (String, Boolean) -> Unit,
     externalQuotaHistory: (String, String) -> Flow<List<UsagePoint>>,
     onSelectAccount: (String) -> Unit,
     onSortChange: (OverviewSort) -> Unit,
@@ -363,6 +366,7 @@ private fun OverviewPanes(
         onRefreshExternalAccount = onRefreshExternalAccount,
         onRemoveExternalAccount = onRemoveExternalAccount,
         onReconnectExternalAccount = onReconnectExternalAccount,
+        onSetExternalAccountEnabled = onSetExternalAccountEnabled,
         externalQuotaHistory = externalQuotaHistory,
     ) {
         shared,
@@ -495,6 +499,7 @@ private fun ListDetailPanes(
     onRefreshExternalAccount: suspend (String) -> Unit = {},
     onRemoveExternalAccount: suspend (String) -> Unit = {},
     onReconnectExternalAccount: suspend (String) -> Unit = {},
+    onSetExternalAccountEnabled: suspend (String, Boolean) -> Unit = { _, _ -> },
     externalQuotaHistory: (String, String) -> Flow<List<UsagePoint>> = { _, _ -> kotlinx.coroutines.flow.flowOf(emptyList()) },
     detailOrigin: String = "",
     list: @Composable (shared: SharedElements?, twoPanes: Boolean) -> Unit,
@@ -550,6 +555,9 @@ private fun ListDetailPanes(
                             onRefresh = { onRefreshExternalAccount(externalAccount.account.id) },
                             onRemove = { onRemoveExternalAccount(externalAccount.account.id) },
                             onReconnect = { onReconnectExternalAccount(externalAccount.account.id) },
+                            onSetEnabled = { enabled ->
+                                onSetExternalAccountEnabled(externalAccount.account.id, enabled)
+                            },
                             onRemoved = { scope.launch { navigator.navigateBack() } },
                             modifier = Modifier.background(MaterialTheme.colorScheme.surface),
                         )

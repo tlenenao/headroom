@@ -44,6 +44,7 @@ fun ExternalAccountDetailScreen(
     onRefresh: suspend () -> Unit,
     onRemove: suspend () -> Unit,
     onReconnect: suspend () -> Unit,
+    onSetEnabled: suspend (Boolean) -> Unit,
     onRemoved: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -60,7 +61,7 @@ fun ExternalAccountDetailScreen(
             text = { Text("This removes the locally stored sign-in and quota history for this account. It does not revoke the provider's remote session.") },
             confirmButton = {
                 TextButton(
-                    enabled = !isWorking,
+                    enabled = !isWorking && account.account.isEnabled,
                     onClick = {
                         removeConfirmation = false
                         busy = true
@@ -103,6 +104,35 @@ fun ExternalAccountDetailScreen(
                 style = MaterialTheme.typography.headlineSmall,
             )
             Text(providerName, style = MaterialTheme.typography.titleMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    if (account.account.isEnabled) "Account enabled" else "Account disabled",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (account.account.isEnabled) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.error,
+                )
+                TextButton(
+                    enabled = !isWorking,
+                    onClick = {
+                        busy = true
+                        actionError = null
+                        scope.launch {
+                            try {
+                                onSetEnabled(!account.account.isEnabled)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Throwable) {
+                                actionError = failure.message ?: "Could not update this account"
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                ) { Text(if (account.account.isEnabled) "Disable" else "Enable") }
+            }
             account.snapshot?.planLabel?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             account.snapshot?.balance?.let { balance ->
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -153,7 +183,7 @@ fun ExternalAccountDetailScreen(
             }
             actionError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
             Button(
-                enabled = !busy,
+                enabled = !busy && account.account.isEnabled,
                 onClick = {
                     busy = true
                     actionError = null

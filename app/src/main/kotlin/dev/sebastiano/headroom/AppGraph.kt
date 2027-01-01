@@ -170,6 +170,8 @@ class AppGraph(
     val removeExternalAccount: suspend (String) -> Unit = {},
     /** Re-runs OAuth or the provider's configured sign-in flow for an existing account. */
     val reconnectExternalAccount: suspend (String) -> Unit = {},
+    /** Enables or disables a persisted external account without deleting its credential. */
+    val setExternalAccountEnabled: suspend (String, Boolean) -> Unit = { _, _ -> },
     /** Reads persisted usage history for an external account/window pair. */
     val externalQuotaHistory: (String, String) -> Flow<List<UsagePoint>> = { _, _ -> flowOf(emptyList()) },
 ) {
@@ -393,6 +395,10 @@ class AppGraph(
                     data?.externalAccounts?.reconnect(accountId)
                         ?: error("External account re-authentication is unavailable")
                     Unit
+                },
+                setExternalAccountEnabled = { accountId, enabled ->
+                    data?.externalAccounts?.setAccountEnabled(accountId, enabled)
+                        ?: error("External account management is unavailable")
                 },
                 externalQuotaHistory = { accountId, windowId ->
                     data?.externalQuotaHistory(accountId, windowId) ?: flowOf(emptyList())
