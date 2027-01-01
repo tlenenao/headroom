@@ -58,6 +58,7 @@ public class SignInManager(
     private val onSignedIn: suspend () -> Unit = {},
     private val onAllSignedOut: suspend () -> Unit = {},
     private val authConnectors: ProviderAuthConnectorRegistry? = null,
+    private val runtimeConnectors: ProviderRuntimeRegistry? = null,
     private val newAccountId: () -> String = { Uuid.random().toString() },
 ) {
     /** Keeps a second sign-in (ZCode, Cursor) from saving while a sign-out runs. */
@@ -255,8 +256,9 @@ public class SignInManager(
         tokens: TokenSet,
         expectedRevision: Long?,
     ): StoredCredential? =
-        authConnectors?.get(tokens.provider)?.persist(accountId, tokens, expectedRevision)
-            ?: if (authConnectors == null) {
+        runtimeConnectors?.get(tokens.provider)?.persist(accountId, tokens, expectedRevision)
+            ?: authConnectors?.get(tokens.provider)?.persist(accountId, tokens, expectedRevision)
+            ?: if (runtimeConnectors == null && authConnectors == null) {
                 store.save(tokens.toCredential(accountId), expectedRevision)
             } else {
                 null
@@ -266,11 +268,13 @@ public class SignInManager(
         secondaryLock.withLock {
             val provider =
                 accounts.current().firstOrNull { it.account.id == accountId }?.account?.provider
-            if (provider != null && authConnectors != null) {
-                val connector = authConnectors.get(provider)
-                connector.removeAccount(accountId)
-                connector.removeAccount(ZCodeCredential.idFor(accountId))
-                connector.removeAccount(CursorCredential.idFor(accountId))
+            if (provider != null && (runtimeConnectors != null || authConnectors != null)) {
+                val removeCredential: suspend (String) -> Unit =
+                    runtimeConnectors?.get(provider)?.let { connector -> connector::removeAccount }
+                        ?: authConnectors!!.get(provider)::removeAccount
+                removeCredential(accountId)
+                removeCredential(ZCodeCredential.idFor(accountId))
+                removeCredential(CursorCredential.idFor(accountId))
             } else {
                 store.delete(accountId)
                 store.delete(ZCodeCredential.idFor(accountId))
