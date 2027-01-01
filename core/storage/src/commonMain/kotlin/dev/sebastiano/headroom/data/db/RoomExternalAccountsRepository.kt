@@ -83,7 +83,7 @@ public class RoomExternalAccountsRepository(
         require(Provider.fromId(providerId.value) == null)
         if (accountId != null) {
             val target = order.account(accountId)
-            require(target?.provider == providerId.value && target.isEnabled) {
+            require(target != null && target.provider == providerId.value && target.isEnabled) {
                 "Default account must exist, belong to the provider, and be enabled"
             }
         }
