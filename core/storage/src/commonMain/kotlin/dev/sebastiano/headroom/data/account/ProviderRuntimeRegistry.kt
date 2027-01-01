@@ -95,6 +95,22 @@ public class ProviderRuntimeConnector internal constructor(
 }
 
 /**
+ * Point-in-time registration state for one provider runtime.
+ *
+ * This reports connector installation only; it deliberately does not imply that credentials
+ * are valid, a provider is reachable, or a quota request would succeed.
+ */
+public data class ProviderRuntimeAvailability(
+    public val providerId: String,
+    public val hasAuthentication: Boolean,
+    public val hasQuota: Boolean,
+) {
+    /** True only when both capabilities needed by account operations are installed. */
+    public val isReady: Boolean
+        get() = hasAuthentication && hasQuota
+}
+
+/**
  * Application-level connector registry. It composes the existing auth and quota registries into
  * one provider-indexed runtime surface while preserving their independent implementations.
  *
@@ -128,6 +144,27 @@ public class ProviderRuntimeRegistry(
         val auth = authentication.getById(id) ?: return null
         val quota = quotas.getById(id) ?: return null
         return ProviderRuntimeConnector(auth, quota.quotaFetcher)
+    }
+
+    /**
+     * Reports the currently installed capabilities for an id, including unknown ids.
+     *
+     * The result is a point-in-time view over the underlying registries and is recalculated on
+     * every call, so dynamic registration, replacement and removal are reflected immediately.
+     */
+    public fun availability(providerId: String): ProviderRuntimeAvailability =
+        ProviderRuntimeAvailability(
+            providerId = providerId,
+            hasAuthentication = authentication.getById(providerId) != null,
+            hasQuota = quotas.getById(providerId) != null,
+        )
+
+    /** Returns availability for every id present in either underlying registry. */
+    public fun availability(): List<ProviderRuntimeAvailability> {
+        val ids = (authentication.all().map { it.provider.id } + quotas.all().map { it.metadata.id })
+            .distinct()
+            .sorted()
+        return ids.map(::availability)
     }
 
     /**

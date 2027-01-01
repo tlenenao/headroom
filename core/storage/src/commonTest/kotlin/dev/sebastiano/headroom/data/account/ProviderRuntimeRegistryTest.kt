@@ -78,6 +78,44 @@ class ProviderRuntimeRegistryTest {
     }
 
     @Test
+    fun `runtime availability distinguishes missing and partial capabilities`() {
+        val methods = AuthMethods(http = { error("No network expected") })
+        val auth = ProviderAuthConnectorRegistry()
+        val quotas = QuotaFetchers(emptyList())
+        val registry = ProviderRuntimeRegistry(auth, quotas)
+
+        assertEquals(
+            ProviderRuntimeAvailability("claude", hasAuthentication = false, hasQuota = false),
+            registry.availability("claude"),
+        )
+        assertEquals(emptyList(), registry.availability())
+
+        auth.register(ProviderAuthConnector(Provider.Claude, methods, InMemoryTokenStore()))
+        assertEquals(
+            ProviderRuntimeAvailability("claude", hasAuthentication = true, hasQuota = false),
+            registry.availability("claude"),
+        )
+        assertEquals(false, registry.availability("claude").isReady)
+
+        quotas.register(NoOpFetcher(Provider.Grok))
+        assertEquals(
+            listOf(
+                ProviderRuntimeAvailability("claude", true, false),
+                ProviderRuntimeAvailability("grok", false, true),
+            ),
+            registry.availability(),
+        )
+
+        quotas.register(NoOpFetcher(Provider.Claude))
+        assertEquals(true, registry.availability("claude").isReady)
+        auth.unregister(Provider.Claude.id)
+        assertEquals(
+            ProviderRuntimeAvailability("claude", false, true),
+            registry.availability("claude"),
+        )
+    }
+
+    @Test
     fun `runtime replacement preserves account credentials and returns previous connector`() = runTest {
         val methods = AuthMethods(http = { error("No network expected") })
         val store = InMemoryTokenStore()
