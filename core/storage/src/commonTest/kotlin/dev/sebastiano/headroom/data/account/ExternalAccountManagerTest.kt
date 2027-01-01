@@ -400,4 +400,51 @@ class ExternalAccountManagerTest {
     }
 
 
+    @Test
+    fun `duplicate sign in does not overwrite or delete the existing account credential`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val providerId = ProviderId("community-provider")
+            val store = InMemoryExternalCredentialStore()
+            var authenticationCalls = 0
+            val auth = ExternalProviderAuthConnector(
+                providerId,
+                store,
+                ExternalProviderAuthenticator { accountId ->
+                    authenticationCalls++
+                    ExternalStoredCredential(
+                        providerId,
+                        accountId,
+                        "secret-$authenticationCalls",
+                    )
+                },
+            )
+            val fetcher = object : ProviderQuotaFetcher {
+                override val providerId = providerId
+                override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult =
+                    ProviderQuotaResult.Failure(QuotaErrorKind.Unknown, "not used")
+            }
+            val runtimes = ProviderRuntimeRegistry(
+                dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry(),
+                QuotaFetchers(emptyList()),
+            )
+            runtimes.registerExternal(auth, fetcher)
+            val accounts = RoomExternalAccountsRepository(db.quotaDao(), db.accountOrderDao(), backgroundScope)
+            val quotas = RoomExternalQuotaRepository(db.quotaDao(), backgroundScope)
+            val manager = ExternalAccountManager(accounts, runtimes, quotas, store)
+
+            manager.signIn(providerId, "existing-account")
+            val original = store.load(providerId, "existing-account")
+            assertEquals("secret-1", original?.accessToken)
+
+            assertEquals(
+                true,
+                runCatching { manager.signIn(providerId, "existing-account") }.isFailure,
+            )
+
+            assertEquals(1, authenticationCalls)
+            assertEquals(original, store.load(providerId, "existing-account"))
+            assertEquals(listOf("existing-account"), accounts.accounts.value.map { it.id })
+        }
+
+
 }

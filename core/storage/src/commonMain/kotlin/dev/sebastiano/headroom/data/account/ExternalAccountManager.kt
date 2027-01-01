@@ -44,6 +44,12 @@ public class ExternalAccountManager(
     public suspend fun signIn(providerId: ProviderId, accountId: String): ExternalAccount =
         withAccountLifecycleLock(providerId, accountId) {
         require(accountId.isNotBlank()) { "Account id cannot be blank" }
+        // Do not authenticate into an identity that is already catalogued: runtime.signIn()
+        // persists credentials before addAccount() detects the duplicate, and cleanup would
+        // otherwise delete the existing account's credential.
+        check(accounts.accounts.value.none { it.id == accountId }) {
+            "External account already exists: $accountId"
+        }
         val runtime = runtimes.getExternalRuntimeById(providerId)
             ?: error("No complete external runtime is installed for $providerId")
         val credential: ExternalStoredCredential = runtime.signIn(accountId)
