@@ -61,3 +61,26 @@ puis couvrir la résolution du connecteur et l'authentification par compte avec 
 **Prochaine intégration :** faire passer les opérations de connexion, reconnexion, restauration
 et déconnexion par le connecteur runtime de compte, puis généraliser le cycle de vie des sessions
 et credentials secondaires sans exposer de secrets ni casser les sessions WebView.
+
+
+### Intégration du cycle de vie des credentials au connecteur runtime
+
+- `ProviderRuntimeConnector` expose maintenant les opérations réelles par compte :
+  démarrage de l'authentification, persistance CAS, restauration, validation/refresh et suppression.
+- `SignInManager` utilise prioritairement le registre runtime pour enregistrer les credentials,
+  réauthentifier et déconnecter les comptes. Le chemin historique reste disponible pour les
+  constructeurs/tests qui injectent encore directement le registre auth ou le TokenStore.
+- `AccountQuotaFetcher` utilise le registre quota détenu par le runtime ; il conserve les
+  enrichissements propres aux credentials secondaires ZCode et Cursor et les règles de reset.
+- `DataGraph` injecte désormais le runtime dans `SignInManager` et dans le fetcher de compte.
+- Test ajouté : deux sessions Muse Web du même fournisseur sont persistées, restaurées et supprimées
+  indépendamment via le connecteur runtime.
+- Fichiers : `ProviderRuntimeRegistry.kt`, `ProviderRuntimeRegistryTest.kt`,
+  `SignInManager.kt`, `AccountQuotaFetcher.kt`, `DataGraph.kt`.
+- Commits : `f88b042f`, `4de4b471`, `6dc8d88a`, `b47858ed`, `d6726e65`.
+- Validation différée : tests/build/CI non lancés pendant la phase d'intégration.
+
+**Prochaine tranche :** intégrer les credentials secondaires (ZCode/Cursor) dans le même contrat
+de sessions liées, avec identité de compte parent, refresh ciblé, suppression atomique avec le
+compte principal et tests d'isolation. Puis intégrer l'état d'activation/désactivation des comptes
+au repository sans perdre l'historique ni les fenêtres de quota.
