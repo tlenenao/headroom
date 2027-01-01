@@ -252,6 +252,13 @@ public class EncryptedTokenStore(
         mutex.withLock { commitOrThrow { remove(accountId) } }
     }
 
+    override suspend fun delete(accountId: String, expectedRevision: Long): Boolean =
+        mutex.withLock {
+            if (read(accountId)?.revision != expectedRevision) return@withLock false
+            commitOrThrow { remove(accountId) }
+            true
+        }
+
     /**
      * A credential that is reported as saved must survive a restart: a lost rotated refresh token
      * can leave only a spent one on disk, and a lost delete undoes a sign-out.
