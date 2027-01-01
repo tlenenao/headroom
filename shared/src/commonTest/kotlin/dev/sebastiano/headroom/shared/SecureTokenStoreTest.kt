@@ -61,6 +61,17 @@ class SecureTokenStoreTest {
     }
 
     @Test
+    fun `revision checked delete preserves a replacement credential`() = runTest {
+        val first = store.save(credential, expectedRevision = null)!!
+        val replacement = store.save(credential.copy(accessToken = "replacement"), first.revision)!!
+
+        kotlin.test.assertFalse(store.delete("acc", first.revision))
+        assertEquals(replacement, store.load("acc"))
+        kotlin.test.assertTrue(store.delete("acc", replacement.revision))
+        assertNull(store.load("acc"))
+    }
+
+    @Test
     fun `nothing is stored in clear outside the credential entry`() = runTest {
         store.save(credential, expectedRevision = null)
 
