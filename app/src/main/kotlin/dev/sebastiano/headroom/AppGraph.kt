@@ -190,6 +190,8 @@ class AppGraph(
                 resetHistory = resetHistory,
                 tickInterval = tickInterval,
                 savedStateHandle = createSavedStateHandle(),
+                externalAccountStates = externalAccountStates,
+                externalProviderNames = externalProviders.associate { it.providerId.value to it.displayName },
                 quotaDisplay = settings.settings.map { it.quotaDisplay }.distinctUntilChanged(),
                 overviewSort = settings.settings.map { it.overviewSort }.distinctUntilChanged(),
                 saveOverviewSort = settings::setOverviewSort,

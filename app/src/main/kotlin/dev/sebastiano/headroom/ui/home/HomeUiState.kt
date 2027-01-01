@@ -12,6 +12,7 @@ import dev.sebastiano.headroom.model.QuotaDisplay
 import dev.sebastiano.headroom.model.QuotaErrorKind
 import dev.sebastiano.headroom.model.ResetBurst
 import dev.sebastiano.headroom.model.WindowKind
+import dev.sebastiano.headroom.model.ExternalAccountState
 import dev.sebastiano.headroom.model.WindowPart
 import dev.sebastiano.headroom.ui.detail.UsageHistoryModel
 import kotlin.time.Instant
@@ -43,6 +44,9 @@ data class HomeUiState(
     val accountsInYourOrder: List<AccountSummary> = accounts,
     /** Resets seen while the app was open whose confetti has not played yet. */
     val resetBursts: List<ResetBurst> = emptyList(),
+    /** Quota snapshots for dynamically installed providers, separate from built-in accounts. */
+    val externalAccounts: List<ExternalAccountState> = emptyList(),
+    val externalProviderNames: Map<String, String> = emptyMap(),
 )
 
 @Immutable

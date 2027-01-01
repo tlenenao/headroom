@@ -153,7 +153,7 @@ fun OverviewScreen(
                         )
                     }
                 }
-                if (state.accounts.isEmpty() && hub.unknown.isEmpty()) {
+                if (state.accounts.isEmpty() && state.externalAccounts.isEmpty() && hub.unknown.isEmpty()) {
                     fullWidth("empty") { NoAccounts() }
                 } else {
                     fullWidth("section") { SectionHeader(state, onSortChange) }
@@ -184,6 +184,53 @@ fun OverviewScreen(
                                 onSignIn = { onSignInAgain(account.id) },
                                 cursor = cursor,
                             )
+                        }
+                    }
+                }
+                if (state.externalAccounts.isNotEmpty()) {
+                    fullWidth("external-providers-section") {
+                        SectionLabel("Connected external providers")
+                    }
+                    itemsIndexed(state.externalAccounts, key = { _, external -> "external-${external.account.id}" }) { _, external ->
+                        val displayName = state.externalProviderNames[external.account.providerId.value]
+                            ?: external.account.providerId.value
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                        ) {
+                            androidx.compose.foundation.layout.Column(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = external.account.nickname ?: external.account.label,
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Text(
+                                    text = displayName + (external.snapshot?.planLabel?.let { " · $it" } ?: ""),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                external.snapshot?.windows?.forEach { window ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(window.label, style = MaterialTheme.typography.bodySmall)
+                                        Text(
+                                            text = "${window.usedPercent.toInt()}% used",
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                }
+                                external.lastError?.let { error ->
+                                    Text(
+                                        text = "Quota refresh: ${error.name.lowercase()}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

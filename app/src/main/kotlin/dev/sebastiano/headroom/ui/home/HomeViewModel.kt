@@ -8,6 +8,7 @@ import dev.sebastiano.headroom.appdata.RepositoryUsageHistory
 import dev.sebastiano.headroom.appdata.ResetHistory
 import dev.sebastiano.headroom.appdata.UsageHistory
 import dev.sebastiano.headroom.model.AccountState
+import dev.sebastiano.headroom.model.ExternalAccountState
 import dev.sebastiano.headroom.model.AlertPreferences
 import dev.sebastiano.headroom.model.OverviewSort
 import dev.sebastiano.headroom.model.PromptDismissals
@@ -57,6 +58,8 @@ class HomeViewModel(
     resetHistory: ResetHistory,
     tickInterval: Duration? = 1.minutes,
     private val savedStateHandle: SavedStateHandle,
+    private val externalAccountStates: StateFlow<List<ExternalAccountState>> = MutableStateFlow(emptyList()),
+    private val externalProviderNames: Map<String, String> = emptyMap(),
     /** Whether the screens show how much of each limit is used or how much is left. */
     quotaDisplay: Flow<QuotaDisplay> = flowOf(QuotaDisplay.Used),
     /** How the overview orders the account cards. */
@@ -154,12 +157,13 @@ class HomeViewModel(
         }
 
     val state: StateFlow<HomeUiState> =
-        combine(accountsWithResets, alerts, pastResets, environment, resetBursts) {
+        combine(accountsWithResets, alerts, pastResets, environment, resetBursts, externalAccountStates) {
                 (accounts, justReset),
                 switches,
                 history,
                 env,
-                bursts ->
+                bursts,
+                externalAccounts ->
                 homeUiState(
                         accounts = accounts,
                         now = env.now,
@@ -178,6 +182,8 @@ class HomeViewModel(
                             overviewSort = env.sort,
                             accountsInYourOrder = home.accounts,
                             resetBursts = bursts,
+                            externalAccounts = externalAccounts,
+                            externalProviderNames = externalProviderNames,
                         )
                     }
             }
@@ -360,7 +366,7 @@ class HomeViewModel(
                 isRefreshing = false,
                 accountsLoaded = accountsLoaded.value,
             )
-            .copy(sortLoaded = false)
+            .copy(sortLoaded = false, externalAccounts = externalAccountStates.value, externalProviderNames = externalProviderNames)
 
     private data class Environment(
         val isDemo: Boolean,
