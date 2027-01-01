@@ -138,7 +138,31 @@ class ExternalAccountManagerTest {
         runtimes.registerExternal(auth, fetcher)
         val accounts = RoomExternalAccountsRepository(db.quotaDao(), db.accountOrderDao(), backgroundScope)
         val quotas = RoomExternalQuotaRepository(db.quotaDao(), backgroundScope)
-        val manager = ExternalAccountManager(accounts, runtimes, quotas, credentialStore)
+        var unreadableCredentialPurges = 0
+        val removalStore = object : ExternalCredentialStore {
+            override suspend fun load(
+                providerId: ProviderId,
+                accountId: String,
+            ): ExternalStoredCredential? = null // Simulates a payload that cannot be decoded.
+
+            override suspend fun save(
+                credential: ExternalStoredCredential,
+                expectedRevision: Long?,
+            ): ExternalStoredCredential? = credentialStore.save(credential, expectedRevision)
+
+            override suspend fun delete(
+                providerId: ProviderId,
+                accountId: String,
+                expectedRevision: Long,
+            ): Boolean = credentialStore.delete(providerId, accountId, expectedRevision)
+
+            override suspend fun deleteIfPresent(providerId: ProviderId, accountId: String): Boolean {
+                unreadableCredentialPurges++
+                val stored = credentialStore.load(providerId, accountId) ?: return false
+                return credentialStore.delete(providerId, accountId, stored.revision)
+            }
+        }
+        val manager = ExternalAccountManager(accounts, runtimes, quotas, removalStore)
 
         val account = manager.signIn(providerId, "account-1")
         assertEquals("remote-account-1", account.label)
@@ -186,6 +210,7 @@ class ExternalAccountManagerTest {
         // still be possible without the provider's runtime being installed.
         runtimes.unregister(providerId)
         manager.removeProviderAccounts(providerId)
+        assertEquals(1, unreadableCredentialPurges)
         assertEquals(emptyList(), accounts.accounts.value)
         assertNull(credentialStore.load(providerId, "account-1"))
     }
