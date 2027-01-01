@@ -476,6 +476,7 @@ class ProviderRuntimeRegistryTest {
                     providerAccountId = "perplexity-user-42",
                 )
             },
+            displayName = "Perplexity Computer",
         )
         var received: ProviderCredentials? = null
         val fetcher = object : ProviderQuotaFetcher {
@@ -495,6 +496,9 @@ class ProviderRuntimeRegistryTest {
             }
         }
         val runtime = ExternalProviderRuntimeConnector(auth, fetcher)
+
+        assertEquals("perplexity-computer", runtime.metadata.id)
+        assertEquals("Perplexity Computer", runtime.metadata.displayName)
 
         runtime.signIn("headroom-local-account")
         val result = runtime.fetchQuota("headroom-local-account")
