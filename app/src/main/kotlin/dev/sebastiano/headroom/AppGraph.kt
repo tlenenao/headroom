@@ -366,8 +366,12 @@ class AppGraph(
                 isOnHub = isOnHub,
                 externalAccountStates = data?.externalAccountStates ?: MutableStateFlow(emptyList()),
                 connectExternalAccount = { providerId, accountId ->
-                    data?.externalAccounts?.signIn(providerId, accountId)
+                    val manager = data?.externalAccounts
                         ?: error("External account sign-in is unavailable")
+                    manager.signIn(providerId, accountId)
+                    // Populate the newly connected account immediately; failures are persisted
+                    // in ExternalAccountState and can be retried from the account row.
+                    manager.refresh(accountId)
                 },
                 refreshExternalAccount = { accountId ->
                     data?.externalAccounts?.refresh(accountId)
