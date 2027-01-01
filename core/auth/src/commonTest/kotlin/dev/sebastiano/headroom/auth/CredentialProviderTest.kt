@@ -112,6 +112,23 @@ class CredentialProviderTest {
     }
 
     @Test
+    fun `a provider mismatch is rejected before the wrong refresher is called`() = runTest {
+        val stored = saved(credential(expiresAt = now))
+        var refreshCalls = 0
+        val credentials = provider {
+            refreshCalls++
+            rotating.refresh(it)
+        }
+
+        assertFailsWith<AuthException.SignInFailed> {
+            credentials.validCredential("acc", Provider.Grok)
+        }
+
+        assertEquals(0, refreshCalls)
+        assertEquals(stored, store.load("acc"))
+    }
+
+    @Test
     fun `an expired token without a refresh token needs a new sign-in`() = runTest {
         saved(credential(expiresAt = now, refreshToken = null))
         assertFailsWith<AuthException.SignInExpired> { provider(rotating).validCredential("acc") }

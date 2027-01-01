@@ -189,7 +189,7 @@ public class AccountQuotaFetcher(
     }
 
     private suspend fun validCredential(account: Account): StoredCredential {
-        val credential = credentials.validCredential(account.id)
+        val credential = credentials.validCredential(account.id, account.provider)
         if (credential.provider != account.provider) {
             throw AuthException.SignInFailed(
                 "The saved sign-in for account ${account.id} belongs to ${credential.provider.id}, " +

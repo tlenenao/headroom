@@ -83,7 +83,7 @@ public class ProviderAuthConnector(
      */
     public suspend fun validate(accountId: String): StoredCredential {
         restore(accountId) ?: throw AuthException.NotSignedIn(accountId)
-        return credentials.validCredential(accountId).also(::requireOwnedCredential)
+        return credentials.validCredential(accountId, provider).also(::requireOwnedCredential)
     }
 
     /** Explicit refresh entry point; unexpired credentials are returned without network work. */
