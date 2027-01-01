@@ -34,6 +34,7 @@ import dev.sebastiano.headroom.island.ResetIslandAccess
 import dev.sebastiano.headroom.model.AlertPreferences
 import dev.sebastiano.headroom.model.FakeQuotaRepository
 import dev.sebastiano.headroom.model.ExternalAccountState
+import dev.sebastiano.headroom.model.UsagePoint
 import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.model.InMemorySettingsRepository
 import dev.sebastiano.headroom.model.NoResets
@@ -167,6 +168,8 @@ class AppGraph(
     /** Refreshes or permanently removes a dynamically registered provider account. */
     val refreshExternalAccount: suspend (String) -> Unit = {},
     val removeExternalAccount: suspend (String) -> Unit = {},
+    /** Reads persisted usage history for an external account/window pair. */
+    val externalQuotaHistory: (String, String) -> Flow<List<UsagePoint>> = { _, _ -> flowOf(emptyList()) },
 ) {
     /** The resets of every account, read through the reset provider. */
     val resets: ResetCenter =
@@ -384,6 +387,9 @@ class AppGraph(
                         ?: error("External account refresh is unavailable")
                 },
                 removeExternalAccount = { accountId -> data?.externalAccounts?.removeAccount(accountId) },
+                externalQuotaHistory = { accountId, windowId ->
+                    data?.externalQuotaHistory(accountId, windowId) ?: flowOf(emptyList())
+                },
             )
         }
 

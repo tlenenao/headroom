@@ -40,6 +40,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.clickable
 import dev.sebastiano.headroom.R
 import dev.sebastiano.headroom.designsystem.HeadroomMotion
 import dev.sebastiano.headroom.designsystem.animationsEnabled
@@ -74,6 +75,7 @@ fun OverviewScreen(
     formatter: ResetFormatter,
     onRefresh: () -> Unit,
     onOpenAccount: (String) -> Unit,
+    onOpenExternalAccount: (String) -> Unit = {},
     onNextResetAlertChange: (Boolean) -> Unit,
     onAllResets: () -> Unit,
     onOpenAccounts: () -> Unit,
@@ -196,7 +198,7 @@ fun OverviewScreen(
                         val displayName = state.externalProviderNames[external.account.providerId.value]
                             ?: external.account.providerId.value
                         Surface(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().clickable { onOpenExternalAccount(external.account.id) }.testTag("external-account-${external.account.id}"),
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
                         ) {

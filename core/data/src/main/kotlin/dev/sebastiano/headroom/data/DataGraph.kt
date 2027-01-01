@@ -61,6 +61,7 @@ import dev.sebastiano.headroom.hub.client.HubConnector
 import dev.sebastiano.headroom.hub.client.NetworkHubConnector
 import dev.sebastiano.headroom.model.AlertPreferences
 import dev.sebastiano.headroom.model.ExternalAccountState
+import dev.sebastiano.headroom.model.UsagePoint
 import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.model.PromptDismissals
 import dev.sebastiano.headroom.model.ResetAttempts
@@ -81,6 +82,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -247,6 +249,10 @@ public class DataGraph(
      */
     public val externalAccountStates: StateFlow<List<ExternalAccountState>> =
         externalQuotaRepository.accounts
+
+    /** Persisted usage samples for one dynamically registered provider quota window. */
+    public fun externalQuotaHistory(accountId: String, windowId: String): Flow<List<UsagePoint>> =
+        externalQuotaRepository.history(accountId, windowId)
 
     /** Manager for persisted accounts belonging to dynamically installed provider runtimes. */
     public val externalAccounts: ExternalAccountManager =

@@ -56,6 +56,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import dev.sebastiano.headroom.model.ExternalAccountState
+import dev.sebastiano.headroom.model.UsagePoint
+import dev.sebastiano.headroom.ui.detail.ExternalAccountDetailScreen
+import kotlinx.coroutines.flow.Flow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -107,6 +111,9 @@ internal fun HomeScaffold(
     detail: DetailUiState?,
     formatter: ResetFormatter,
     onRefresh: () -> Unit,
+    onRefreshExternalAccount: suspend (String) -> Unit = {},
+    onRemoveExternalAccount: suspend (String) -> Unit = {},
+    externalQuotaHistory: (String, String) -> Flow<List<UsagePoint>> = { _, _ -> kotlinx.coroutines.flow.flowOf(emptyList()) },
     onSelectAccount: (String) -> Unit,
     onAlertChange: (String, String, Boolean) -> Unit,
     onChartWindowChange: (String) -> Unit,
@@ -185,6 +192,9 @@ internal fun HomeScaffold(
                             detail = detail,
                             details = details,
                             onRefresh = onRefresh,
+                            onRefreshExternalAccount = onRefreshExternalAccount,
+                            onRemoveExternalAccount = onRemoveExternalAccount,
+                            externalQuotaHistory = externalQuotaHistory,
                             onSelectAccount = onSelectAccount,
                             onSortChange = onSortChange,
                             onAllResets = { selectTab(HomeTab.Resets) },
@@ -315,6 +325,9 @@ private fun OverviewPanes(
     detail: DetailUiState?,
     details: DetailActions,
     onRefresh: () -> Unit,
+    onRefreshExternalAccount: suspend (String) -> Unit,
+    onRemoveExternalAccount: suspend (String) -> Unit,
+    externalQuotaHistory: (String, String) -> Flow<List<UsagePoint>>,
     onSelectAccount: (String) -> Unit,
     onSortChange: (OverviewSort) -> Unit,
     onAllResets: () -> Unit,
@@ -329,9 +342,22 @@ private fun OverviewPanes(
 ) {
     OpenDetailEffect(navigator, opener, onSelectAccount)
     val scope = rememberCoroutineScope()
+    var selectedExternalAccountId by rememberSaveable { mutableStateOf<String?>(null) }
     // Outlives the cards, which leave while the detail is full screen: see SeenValues.
     val seen = remember { SeenValues() }
-    ListDetailPanes(navigator = navigator, width = width, detail = detail, details = details) {
+    ListDetailPanes(
+        navigator = navigator,
+        width = width,
+        detail = detail,
+        details = details,
+        externalAccount = home.externalAccounts.firstOrNull { it.account.id == selectedExternalAccountId },
+        externalProviderName = selectedExternalAccountId?.let { id ->
+            home.externalAccounts.firstOrNull { it.account.id == id }?.account?.providerId?.value?.let(home.externalProviderNames::get)
+        },
+        onRefreshExternalAccount = onRefreshExternalAccount,
+        onRemoveExternalAccount = onRemoveExternalAccount,
+        externalQuotaHistory = externalQuotaHistory,
+    ) {
         shared,
         twoPanes ->
         OverviewScreen(
@@ -339,8 +365,13 @@ private fun OverviewPanes(
             formatter = details.formatter,
             onRefresh = onRefresh,
             onOpenAccount = { id ->
+                selectedExternalAccountId = null
                 onSelectAccount(id)
                 scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, id) }
+            },
+            onOpenExternalAccount = { id ->
+                selectedExternalAccountId = id
+                scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, "external:$id") }
             },
             onNextResetAlertChange = { enabled ->
                 home.nextReset?.let { details.onAlertChange(it.accountId, it.windowId, enabled) }
@@ -452,6 +483,11 @@ private fun ListDetailPanes(
     width: LayoutWidth,
     detail: DetailUiState?,
     details: DetailActions,
+    externalAccount: ExternalAccountState? = null,
+    externalProviderName: String? = null,
+    onRefreshExternalAccount: suspend (String) -> Unit = {},
+    onRemoveExternalAccount: suspend (String) -> Unit = {},
+    externalQuotaHistory: (String, String) -> Flow<List<UsagePoint>> = { _, _ -> kotlinx.coroutines.flow.flowOf(emptyList()) },
     detailOrigin: String = "",
     list: @Composable (shared: SharedElements?, twoPanes: Boolean) -> Unit,
 ) {
@@ -497,6 +533,19 @@ private fun ListDetailPanes(
                         if (animate) motionDataProvider.calculateDefaultExitTransition(paneRole)
                         else fadeOut(fast),
                 ) {
+                    if (externalAccount != null) {
+                        ExternalAccountDetailScreen(
+                            account = externalAccount,
+                            providerName = externalProviderName ?: externalAccount.account.providerId.value,
+                            history = externalQuotaHistory,
+                            onBack = { scope.launch { navigator.navigateBack() } },
+                            onRefresh = { onRefreshExternalAccount(externalAccount.account.id) },
+                            onRemove = { onRemoveExternalAccount(externalAccount.account.id) },
+                            onRemoved = { scope.launch { navigator.navigateBack() } },
+                            modifier = Modifier.background(MaterialTheme.colorScheme.surface),
+                        )
+                        return@AnimatedPane
+                    }
                     val current = detail ?: return@AnimatedPane
                     if (twoPanes) {
                         DetailPane(current, details)
