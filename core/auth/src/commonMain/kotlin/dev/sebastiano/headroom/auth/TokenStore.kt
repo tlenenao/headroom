@@ -47,7 +47,13 @@ public interface TokenStore {
      * @return true when the matching value was removed, false when its revision changed or it
      *   was already absent.
      */
-    public suspend fun delete(accountId: String, expectedRevision: Long): Boolean
+    public suspend fun delete(accountId: String, expectedRevision: Long): Boolean {
+        // Compatibility fallback for existing custom stores. Built-in stores override this with
+        // an atomic implementation under their storage lock.
+        if (loadForSure(accountId)?.revision != expectedRevision) return false
+        delete(accountId)
+        return true
+    }
 }
 
 /**
