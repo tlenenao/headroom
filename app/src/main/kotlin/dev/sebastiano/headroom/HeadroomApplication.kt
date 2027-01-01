@@ -1,9 +1,9 @@
 package dev.sebastiano.headroom
 
 import android.app.Application
-import dev.sebastiano.headroom.ui.accounts.PerplexityComputerAuthenticator
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.preferencesDataStoreFile
+import dev.sebastiano.headroom.ui.accounts.PerplexityComputerAuthenticator
 import androidx.work.Configuration
 import dev.sebastiano.headroom.data.DataGraph
 import dev.sebastiano.headroom.data.DataGraphOwner
