@@ -53,6 +53,7 @@ public class AccountQuotaFetcher(
     private val runtime: ProviderRuntimeRegistry? = null,
     private val externalQuotaFetchers: ProviderQuotaFetcherRegistry =
         runtime?.externalQuotas ?: ProviderQuotaFetcherRegistry(),
+    private val externalCredentialsResolver: dev.sebastiano.headroom.quota.ExternalProviderCredentialsResolver? = null,
 ) {
     /** Source-compatible adapter for callers that still construct the legacy fetcher collection. */
     public constructor(
@@ -131,6 +132,34 @@ public class AccountQuotaFetcher(
      * enum-backed. External account storage is being migrated separately. No credential is
      * read, refreshed, or persisted by this method.
      */
+    /**
+     * Resolves and validates an external account's credentials through its auth integration,
+     * then executes its registered quota fetcher. This is the normal end-to-end entry point for
+     * dynamically installed providers; callers do not need to pass raw credentials around.
+     */
+    public suspend fun fetchExternal(
+        providerId: ProviderId,
+        accountId: String,
+    ): ProviderQuotaResult {
+        require(accountId.isNotBlank()) { "An external quota fetch needs an account id" }
+        val resolver = externalCredentialsResolver
+            ?: return ProviderQuotaResult.Failure(
+                QuotaErrorKind.Auth,
+                "No external credential resolver is configured for " + providerId,
+            )
+        val resolved = try {
+            resolver.resolve(providerId, accountId)
+        } catch (failure: AuthException) {
+            return ProviderQuotaResult.Failure(failure.toErrorKind(), failure.message.orEmpty())
+        } catch (failure: IOException) {
+            return ProviderQuotaResult.Failure(QuotaErrorKind.Unknown, failure.message.orEmpty())
+        } ?: return ProviderQuotaResult.Failure(
+            QuotaErrorKind.Auth,
+            "No usable credentials for external account " + accountId,
+        )
+        return fetchExternal(providerId, accountId, resolved)
+    }
+
     public suspend fun fetchExternal(
         providerId: ProviderId,
         accountId: String,

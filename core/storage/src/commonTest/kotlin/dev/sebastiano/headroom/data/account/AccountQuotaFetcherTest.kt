@@ -91,6 +91,36 @@ class AccountQuotaFetcherTest {
     ) = AccountQuotaFetcher(CredentialProvider(store, refreshers), QuotaFetchers(fetchers.toList()))
 
     @Test
+    fun `external account fetch resolves credentials before quota execution`() = runTest {
+        val providerId = ProviderId("resolver-provider")
+        var requested: Pair<ProviderId, String>? = null
+        val externalFetcher = object : ProviderQuotaFetcher {
+            override val providerId = providerId
+            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult {
+                assertEquals("resolved-token", credentials.accessToken)
+                return ProviderQuotaResult.Success(
+                    ProviderQuotaSnapshot(providerId, "account-7", "Pro", emptyList(), now),
+                )
+            }
+        }
+        val quotas = QuotaFetchers(emptyList())
+        val accountFetcher = AccountQuotaFetcher(
+            CredentialProvider(store, emptyMap()),
+            quotas.connectors,
+            externalQuotaFetchers = ProviderQuotaFetcherRegistry(listOf(externalFetcher)),
+            externalCredentialsResolver = dev.sebastiano.headroom.quota.ExternalProviderCredentialsResolver { provider, account ->
+                requested = provider to account
+                ProviderCredentials(accessToken = "resolved-token")
+            },
+        )
+
+        val result = accountFetcher.fetchExternal(providerId, "account-7")
+
+        assertIs<ProviderQuotaResult.Success>(result)
+        assertEquals(providerId to "account-7", requested)
+    }
+
+    @Test
     fun `external quota fetch uses validated credentials and checks returned identities`() = runTest {
         val providerId = ProviderId("my-provider")
         val externalFetcher = object : ProviderQuotaFetcher {

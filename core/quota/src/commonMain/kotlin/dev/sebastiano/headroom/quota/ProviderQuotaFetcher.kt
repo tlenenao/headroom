@@ -46,6 +46,16 @@ public interface ProviderQuotaFetcher {
 }
 
 /**
+ * Resolves a usable credential for an externally identified account.
+ *
+ * Implementations own credential storage, validation, refresh and account/provider isolation.
+ * Returning null means the account has no usable sign-in. Secrets must never be logged.
+ */
+public fun interface ExternalProviderCredentialsResolver {
+    public suspend fun resolve(providerId: ProviderId, accountId: String): ProviderCredentials?
+}
+
+/**
  * Registry for open-ended quota fetchers. Built-in [QuotaFetcher] implementations remain supported
  * by [QuotaFetchers]; this registry is the execution surface for providers whose ids are not in
  * the built-in catalogue.
