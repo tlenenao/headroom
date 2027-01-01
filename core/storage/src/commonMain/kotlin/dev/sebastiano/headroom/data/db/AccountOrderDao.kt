@@ -18,8 +18,35 @@ public interface AccountOrderDao {
     @Query("SELECT id FROM accounts ORDER BY position, rowid")
     public suspend fun orderedIds(): List<String>
 
+    @Query("SELECT * FROM accounts WHERE id = :id")
+    public suspend fun account(id: String): AccountEntity?
+
+    @Query("SELECT * FROM accounts WHERE provider = :provider AND isEnabled = 1 ORDER BY isDefault DESC, position, rowid LIMIT 1")
+    public suspend fun preferredEnabled(provider: String): AccountEntity?
+
+    @Query("UPDATE accounts SET isEnabled = :enabled WHERE id = :id")
+    public suspend fun updateEnabled(id: String, enabled: Boolean)
+
+    @Query("UPDATE accounts SET isDefault = 0 WHERE provider = :provider")
+    public suspend fun clearDefault(provider: String)
+
+    @Query("UPDATE accounts SET isDefault = 1 WHERE id = :id AND provider = :provider AND isEnabled = 1")
+    public suspend fun markDefault(id: String, provider: String): Int
+
     @Query("UPDATE accounts SET position = :position WHERE id = :id")
     public suspend fun setPosition(id: String, position: Int)
+
+    @Transaction
+    public suspend fun setDefault(provider: String, accountId: String?) {
+        if (accountId != null) {
+            val target = account(accountId)
+            require(target != null && target.provider == provider && target.isEnabled) {
+                "Default account must exist, belong to the provider, and be enabled"
+            }
+        }
+        clearDefault(provider)
+        if (accountId != null) check(markDefault(accountId, provider) == 1)
+    }
 
     /** Adds the account at the end of the list, unless it is already there. */
     @Transaction

@@ -40,6 +40,8 @@ public data class AccountEntity(
     @ColumnInfo(defaultValue = "0") val cursorReadFailed: Boolean = false,
     /** True when the account's own window already counts its Cursor usage; see QuotaSnapshot. */
     @ColumnInfo(defaultValue = "0") val sharesCursorPool: Boolean = false,
+    @ColumnInfo(defaultValue = "1") val isEnabled: Boolean = true,
+    @ColumnInfo(defaultValue = "0") val isDefault: Boolean = false,
 )
 
 @Entity(

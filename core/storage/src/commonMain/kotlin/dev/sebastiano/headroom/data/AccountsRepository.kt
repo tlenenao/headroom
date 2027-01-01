@@ -24,4 +24,7 @@ public interface AccountsRepository : QuotaRepository {
 
     /** Puts the accounts in the order of [orderedIds]. Every list of accounts follows it. */
     public suspend fun reorderAccounts(orderedIds: List<String>)
+    public suspend fun setAccountEnabled(accountId: String, enabled: Boolean)
+    public suspend fun setDefaultAccount(provider: dev.sebastiano.headroom.model.Provider, accountId: String?)
+    public suspend fun selectAccount(provider: dev.sebastiano.headroom.model.Provider, accountId: String? = null): Account?
 }

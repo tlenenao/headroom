@@ -96,7 +96,7 @@ internal interface HubDao {
         ],
     // Hubs keep their database when they update, so each change needs a new version and a
     // migration. HubDatabaseFormatTest notices a change.
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 internal abstract class HubDatabase : RoomDatabase() {
@@ -133,6 +133,14 @@ internal abstract class HubDatabase : RoomDatabase() {
                 }
             }
 
+        private val MIGRATION_2_3 =
+            object : Migration(2, 3) {
+                override suspend fun migrate(connection: SQLiteConnection) {
+                    connection.execSQL("ALTER TABLE accounts ADD COLUMN isEnabled INTEGER NOT NULL DEFAULT 1")
+                    connection.execSQL("ALTER TABLE accounts ADD COLUMN isDefault INTEGER NOT NULL DEFAULT 0")
+                }
+            }
+
         fun open(folder: Path, io: CoroutineContext = Dispatchers.IO): HubDatabase =
             Room.databaseBuilder<HubDatabase>(name = folder.resolve(NAME).toString())
                 .setDriver(BundledSQLiteDriver())
@@ -140,7 +148,7 @@ internal abstract class HubDatabase : RoomDatabase() {
                 // What the hub saves must survive a power failure.
                 .setJournalMode(JournalMode.TRUNCATE)
                 .setQueryCoroutineContext(io)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

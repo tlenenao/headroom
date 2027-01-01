@@ -64,6 +64,8 @@ internal class RoomQuotaRepository(
                 planLabel = null,
                 fetchedAtEpochMs = null,
                 lastError = null,
+                isEnabled = account.isEnabled,
+                isDefault = account.isDefault,
             ),
         )
     }
@@ -121,8 +123,25 @@ internal class RoomQuotaRepository(
         dao.deleteAccount(accountId)
     }
 
+    override suspend fun setAccountEnabled(accountId: String, enabled: Boolean) {
+        val job = claimInFlight(accountId, coalesce = false) ?: return
+        try { order.updateEnabled(accountId, enabled) }
+        finally { releaseInFlight(accountId, job, completed = true) }
+    }
+
+    override suspend fun setDefaultAccount(provider: Provider, accountId: String?) {
+        order.setDefault(provider.id, accountId)
+    }
+
+    override suspend fun selectAccount(provider: Provider, accountId: String?): Account? {
+        val entity = if (accountId != null) {
+            order.account(accountId)?.takeIf { it.provider == provider.id && it.isEnabled }
+        } else order.preferredEnabled(provider.id)
+        return entity?.let { Account(it.id, provider, it.label, it.nickname, it.isEnabled, it.isDefault) }
+    }
+
     override suspend fun refresh(accountId: String?) {
-        val targets = if (accountId != null) listOf(accountId) else dao.accounts().map { it.id }
+        val targets = if (accountId != null) listOf(accountId) else dao.accounts().filter { it.isEnabled }.map { it.id }
         coroutineScope { targets.map { async { refreshOne(it) } }.awaitAll() }
     }
 
@@ -133,7 +152,7 @@ internal class RoomQuotaRepository(
         var completed = false
         try {
             val entity = dao.account(accountId)
-            if (entity != null) {
+            if (entity != null && entity.isEnabled) {
                 store(entity, fetchAccount(entity))
             }
             completed = true
@@ -175,7 +194,7 @@ internal class RoomQuotaRepository(
 
     private suspend fun fetchAccount(entity: AccountEntity): QuotaResult? {
         val provider = dev.sebastiano.headroom.model.Provider.fromId(entity.provider) ?: return null
-        return fetch(Account(entity.id, provider, entity.label))
+        return fetch(Account(entity.id, provider, entity.label, entity.nickname, entity.isEnabled, entity.isDefault))
     }
 
     private suspend fun store(entity: AccountEntity, result: QuotaResult?) {

@@ -58,6 +58,57 @@ class RoomQuotaRepositoryTest {
         )
 
     @Test
+    fun `activation default and selection are persisted and deterministic`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val calls = mutableListOf<String>()
+            val repo = repo({ calls += it.id; QuotaResult.Success(claude.snapshot!!) }, backgroundScope)
+            listOf("first", "preferred", "last").forEach { repo.addAccount(account(it)) }
+            repo.reorderAccounts(listOf("last", "first", "preferred"))
+            repo.setDefaultAccount(Provider.Claude, "preferred")
+            repo.setAccountEnabled("preferred", false)
+            val reopened = repo({ calls += it.id; QuotaResult.Success(claude.snapshot!!) }, backgroundScope)
+            assertEquals(false, reopened.current().first { it.account.id == "preferred" }.account.isEnabled)
+            assertEquals(true, reopened.current().first { it.account.id == "preferred" }.account.isDefault)
+            assertEquals("last", reopened.selectAccount(Provider.Claude)?.id)
+            reopened.refresh()
+            assertEquals(listOf("last", "first"), calls)
+            reopened.setAccountEnabled("preferred", true)
+            assertEquals("preferred", reopened.selectAccount(Provider.Claude)?.id)
+        }
+
+    @Test
+    fun `default changes are provider scoped and reject invalid targets without clearing current value`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val repo = repo({ QuotaResult.Success(claude.snapshot!!) }, backgroundScope)
+            repo.addAccount(account("a"))
+            repo.addAccount(account("b"))
+            repo.addAccount(Account("grok", Provider.Grok, "grok@example.com"))
+            repo.setDefaultAccount(Provider.Claude, "a")
+            repo.setAccountEnabled("b", false)
+            assertTrue(runCatching { repo.setDefaultAccount(Provider.Claude, "b") }.isFailure)
+            assertTrue(runCatching { repo.setDefaultAccount(Provider.Claude, "grok") }.isFailure)
+            assertTrue(runCatching { repo.setDefaultAccount(Provider.Claude, "missing") }.isFailure)
+            assertEquals(true, repo.current().first { it.account.id == "a" }.account.isDefault)
+            repo.setDefaultAccount(Provider.Grok, "grok")
+            assertEquals("a", repo.selectAccount(Provider.Claude)?.id)
+            assertEquals("grok", repo.selectAccount(Provider.Grok)?.id)
+            assertNull(repo.selectAccount(Provider.Claude, "b"))
+            assertNull(repo.selectAccount(Provider.Grok, "a"))
+        }
+
+    @Test
+    fun `all disabled accounts yield no implicit selection`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val repo = repo({ QuotaResult.Success(claude.snapshot!!) }, backgroundScope)
+            repo.addAccount(account("a"))
+            repo.addAccount(account("b"))
+            repo.setAccountEnabled("a", false)
+            repo.setAccountEnabled("b", false)
+            assertNull(repo.selectAccount(Provider.Claude))
+            repo.refresh()
+        }
+
+    @Test
     fun `a new account shows up with no snapshot until the first refresh`() =
         runTest(UnconfinedTestDispatcher()) {
             val repo = repo({ QuotaResult.Success(claude.snapshot!!) }, backgroundScope)
