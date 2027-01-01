@@ -69,7 +69,7 @@ class ExternalAccountManagerTest {
         runtimes.registerExternal(auth, fetcher)
         val accounts = RoomExternalAccountsRepository(db.quotaDao(), db.accountOrderDao(), backgroundScope)
         val quotas = RoomExternalQuotaRepository(db.quotaDao(), backgroundScope)
-        val manager = ExternalAccountManager(accounts, runtimes, quotas)
+        val manager = ExternalAccountManager(accounts, runtimes, quotas, credentialStore)
 
         val account = manager.signIn(providerId, "account-1")
         assertEquals("remote-account-1", account.label)
@@ -113,6 +113,9 @@ class ExternalAccountManagerTest {
         assertEquals(37.0, quotas.accounts.value.single().snapshot?.windows?.single()?.usedPercent)
         assertEquals("secret-token", credentialStore.load(providerId, "account-1")?.accessToken)
 
+        // Uninstall preserves credentials for reinstall, but explicit account deletion must
+        // still be possible without the provider's runtime being installed.
+        runtimes.unregister(providerId)
         manager.removeProviderAccounts(providerId)
         assertEquals(emptyList(), accounts.accounts.value)
         assertNull(credentialStore.load(providerId, "account-1"))
