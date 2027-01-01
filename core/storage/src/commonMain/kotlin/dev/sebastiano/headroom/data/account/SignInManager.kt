@@ -302,13 +302,18 @@ public class SignInManager(
             // refresh here, so no refresh can recreate credentials after the cleanup below.
             // If repository removal fails, keep every credential intact and allow a safe retry.
             accounts.removeAccount(accountId)
-            if (provider != null && authConnectors != null) {
-                val connector = authConnectors.get(provider)
-                connector.removeAccount(accountId)
+            val runtimeConnector = provider?.let { runtimeConnectors?.getById(it.id) }
+            val authConnector =
+                runtimeConnector?.auth
+                    ?: provider?.let { authConnectors?.getById(it.id) }
+            if (authConnector != null) {
+                authConnector.removeAccount(accountId)
                 linkedCredentialNamespaces.forEach { namespace ->
-                    connector.removeLinked(accountId, namespace)
+                    authConnector.removeLinked(accountId, namespace)
                 }
             } else {
+                // A partially installed runtime may expose no complete connector. Local cleanup
+                // must still succeed and must not depend on provider network availability.
                 store.delete(accountId)
                 linkedCredentialNamespaces.forEach { namespace ->
                     store.delete(namespace.storageId(accountId))
