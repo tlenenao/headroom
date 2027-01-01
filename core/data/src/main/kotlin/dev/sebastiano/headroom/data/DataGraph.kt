@@ -55,6 +55,7 @@ import dev.sebastiano.headroom.hub.accounts.StoredRecords
 import dev.sebastiano.headroom.hub.client.HubConnector
 import dev.sebastiano.headroom.hub.client.NetworkHubConnector
 import dev.sebastiano.headroom.model.AlertPreferences
+import dev.sebastiano.headroom.model.ExternalAccountState
 import dev.sebastiano.headroom.model.PromptDismissals
 import dev.sebastiano.headroom.model.ResetAttempts
 import dev.sebastiano.headroom.model.ResetEventLog
@@ -226,12 +227,25 @@ public class DataGraph(
 
     private val storage = openHeadroomStorage(appContext, scope)
 
+    /** One shared Room-backed external quota repository for management and UI observation. */
+    private val externalQuotaRepository = storage.externalQuotas(scope)
+
+    /**
+     * Live external account catalogue with its latest quota snapshot and last refresh error.
+     *
+     * This deliberately remains separate from the enum-backed [repository] so dynamically
+     * installed providers never need to be added to the built-in Provider enum. Consumers can
+     * combine this flow with [repository.accounts] when rendering a unified account list.
+     */
+    public val externalAccountStates: StateFlow<List<ExternalAccountState>> =
+        externalQuotaRepository.accounts
+
     /** Manager for persisted accounts belonging to dynamically installed provider runtimes. */
     public val externalAccounts: ExternalAccountManager =
         ExternalAccountManager(
             accounts = storage.externalAccounts(scope),
             runtimes = providerRuntime,
-            quotas = storage.externalQuotas(scope),
+            quotas = externalQuotaRepository,
         )
 
     /** Installs a complete open-ended provider runtime using the graph's encrypted credential store. */
