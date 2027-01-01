@@ -34,3 +34,30 @@
 d'authentification sans introduire de dépendance circulaire entre `core:auth` et `core:quota`.
 Commencer par une interface commune de capacités/identité dans le module de plus bas niveau,
 puis couvrir la résolution du connecteur et l'authentification par compte avec des tests KMP.
+
+
+### Intégration du registre runtime unifié des fournisseurs
+
+- Ajout de `ProviderRuntimeConnector` et `ProviderRuntimeRegistry` dans `core:storage`.
+  Chaque fournisseur est maintenant composé à partir de son connecteur d'authentification
+  (sessions, persistance, validation/refresh) et de son fetcher de quotas opérationnel.
+- Le registre refuse de publier un fournisseur si son connecteur auth ou son fetcher quota manque.
+  Les identifiants stables restent ceux de `Provider.id`; aucune donnée de compte n'est fusionnée.
+- `DataGraph` construit et expose un registre runtime unique, partagé par les opérations
+  d'authentification et de récupération des quotas.
+- `AccountQuotaFetcher` résout désormais ses fetchers via `ProviderConnectorRegistry`.
+  Un constructeur de compatibilité conserve les appelants existants qui fournissent `QuotaFetchers`.
+- Les flux spécifiques déjà opérationnels (OAuth, Device Code, API key, Muse Web WebView,
+  ZCode et Cursor) restent délégués à leurs implémentations existantes.
+- Tests ajoutés : couverture complète du registre, capacités Muse Web, et refus des registres
+  incomplets côté auth ou quotas.
+- Fichiers principaux : `ProviderRuntimeRegistry.kt`, `ProviderRuntimeRegistryTest.kt`,
+  `AccountQuotaFetcher.kt`, `DataGraph.kt`.
+- Commits de la tranche : `febd6e41`, `201fb369`, `a47707c8`, `d1441408`,
+  `ca78eaee`, `cc5102a6`.
+- La validation CI est volontairement différée à la fin de l'intégration, conformément à la
+  séquence de travail en cours.
+
+**Prochaine intégration :** faire passer les opérations de connexion, reconnexion, restauration
+et déconnexion par le connecteur runtime de compte, puis généraliser le cycle de vie des sessions
+et credentials secondaires sans exposer de secrets ni casser les sessions WebView.
