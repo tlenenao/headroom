@@ -174,6 +174,30 @@ class ProviderAuthConnectorTest {
     }
 
     @Test
+    fun `restoring canonical linked credentials finishes interrupted legacy cleanup`() = runTest {
+        val store = InMemoryTokenStore()
+        val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), store)
+        val namespace = LinkedCredentialNamespace("browser-session") { "$it#legacy-browser" }
+        val canonicalId = namespace.storageId("parent-a")
+        val legacyId = namespace.legacyStorageId("parent-a")!!
+        val tokens = TokenSet(
+            Provider.MuseWeb,
+            CredentialKind.WebSession,
+            "canonical-cookie",
+            null,
+            null,
+        )
+        store.save(tokens.toCredential(canonicalId), expectedRevision = null)
+        store.save(tokens.copy(accessToken = "stale-legacy-cookie").toCredential(legacyId), expectedRevision = null)
+
+        val restored = connector.restoreLinked("parent-a", namespace)
+
+        assertEquals("canonical-cookie", restored?.accessToken)
+        assertNull(store.load(legacyId))
+        assertEquals("canonical-cookie", store.load(canonicalId)?.accessToken)
+    }
+
+    @Test
     fun `linked credential removal rejects a credential claiming another parent`() = runTest {
         val store = InMemoryTokenStore()
         val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), store)
