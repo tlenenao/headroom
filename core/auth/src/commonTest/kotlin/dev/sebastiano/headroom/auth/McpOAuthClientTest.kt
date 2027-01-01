@@ -109,5 +109,56 @@ class McpOAuthClientTest {
             client.prepare("account", "headroom://callback")
         }
     }
+
+    @Test
+    fun `refreshes a stored public client and preserves an omitted refresh token`() = runTest {
+        var captured: AuthHttpRequest? = null
+        val refresher = McpOAuthTokenRefresher(
+            http = AuthHttpClient { request ->
+                captured = request
+                AuthHttpResponse(
+                    200,
+                    """{"access_token":"rotated-access","token_type":"Bearer","expires_in":1800}""",
+                )
+            },
+        )
+        val original = ExternalStoredCredential(
+            providerId = ProviderId("perplexity-computer"),
+            accountId = "account-1",
+            accessToken = "expired-access",
+            refreshToken = "long-lived-refresh",
+            oauthClientId = "registered-client",
+            oauthTokenEndpoint = "https://auth.example/token",
+        )
+
+        val refreshed = refresher.refresh(original)
+
+        assertEquals("rotated-access", refreshed.accessToken)
+        assertEquals("long-lived-refresh", refreshed.refreshToken)
+        assertEquals("registered-client", refreshed.oauthClientId)
+        assertEquals("https://auth.example/token", refreshed.oauthTokenEndpoint)
+        assertEquals("https://auth.example/token", captured?.url)
+        assertEquals(
+            true,
+            captured?.body.orEmpty().contains("grant_type=refresh_token") &&
+                captured?.body.orEmpty().contains("client_id=registered-client") &&
+                captured?.body.orEmpty().contains("refresh_token=long-lived-refresh"),
+        )
+    }
+
+    @Test
+    fun `refuses an insecure persisted token endpoint`() = runTest {
+        val refresher = McpOAuthTokenRefresher(AuthHttpClient { error("Must not send token") })
+        val credential = ExternalStoredCredential(
+            providerId = ProviderId("perplexity-computer"),
+            accountId = "account-1",
+            accessToken = "expired",
+            refreshToken = "refresh",
+            oauthClientId = "client",
+            oauthTokenEndpoint = "http://auth.example/token",
+        )
+        assertFailsWith<AuthException.InvalidResponse> { refresher.refresh(credential) }
+    }
+
 }
 
