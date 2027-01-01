@@ -89,6 +89,21 @@ class ExternalCredentialProviderTest {
     }
 
     @Test
+    fun `unexpected refresh failure uses a newer valid credential saved by another writer`() = runTest {
+        val first = store.save(credential(), null)!!
+        val credentials = ExternalCredentialProvider(
+            store,
+            mapOf(provider to ExternalCredentialRefresher {
+                store.save(first.copy(accessToken = "winner", expiresAt = now + 2.hours), first.revision)
+                throw IllegalStateException("temporary provider transport failure")
+            }),
+            clock,
+        )
+
+        assertEquals("winner", credentials.validCredential(provider, "account").accessToken)
+    }
+
+    @Test
     fun `missing account is not signed in`() = runTest {
         val credentials = ExternalCredentialProvider(store, emptyMap(), clock)
         assertFailsWith<AuthException.NotSignedIn> {

@@ -4,6 +4,7 @@ import dev.sebastiano.headroom.model.ProviderId
 import kotlin.time.Clock
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -44,7 +45,12 @@ public class ExternalCredentialProvider(
 
             val refreshed = try {
                 refresher.refresh(current)
-            } catch (failure: AuthException) {
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                // A different process/provider instance may have rotated the credential while
+                // this refresh failed. Prefer that newer valid record even for transport or
+                // unexpected provider failures; never swallow coroutine cancellation.
                 return@withLock newerValid(current, providerId, accountId) ?: throw failure
             }
             requireIdentity(refreshed, providerId, accountId)
