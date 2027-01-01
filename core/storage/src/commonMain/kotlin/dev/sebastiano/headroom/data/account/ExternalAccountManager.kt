@@ -167,6 +167,7 @@ public class ExternalAccountManager(
             withAccountLifecycleLock(initialAccount.providerId, accountId) {
                 val account = accounts.accounts.value.firstOrNull { it.id == accountId }
                     ?: error("External account does not exist: $accountId")
+                check(account.isEnabled) { "External account is disabled: $accountId" }
                 val runtime = runtimes.getExternalRuntimeById(account.providerId)
                     ?: error("No complete external runtime is installed for ${account.providerId}")
                 runtime.signIn(accountId)
@@ -179,6 +180,7 @@ public class ExternalAccountManager(
     public suspend fun refresh(accountId: String): ProviderQuotaResult {
         val account = accounts.accounts.value.firstOrNull { it.id == accountId }
             ?: error("External account does not exist: $accountId")
+        check(account.isEnabled) { "External account is disabled: $accountId" }
         val runtime = runtimes.getExternalRuntimeById(account.providerId)
             ?: error("No complete external runtime is installed for ${account.providerId}")
         setRefreshing(accountId, true)

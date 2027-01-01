@@ -74,6 +74,51 @@ class ExternalAccountManagerTest {
     }
 
     @Test
+    fun `disabled accounts cannot be refreshed or reauthenticated`() = runTest(UnconfinedTestDispatcher()) {
+        val providerId = ProviderId("community-provider")
+        val credentials = InMemoryExternalCredentialStore()
+        var authenticationCalls = 0
+        var quotaCalls = 0
+        val auth = ExternalProviderAuthConnector(
+            providerId,
+            credentials,
+            ExternalProviderAuthenticator { accountId ->
+                authenticationCalls++
+                ExternalStoredCredential(providerId, accountId, "secret-token-$authenticationCalls")
+            },
+        )
+        val fetcher = object : ProviderQuotaFetcher {
+            override val providerId = providerId
+            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult {
+                quotaCalls++
+                return ProviderQuotaResult.Failure(QuotaErrorKind.Network, "not used")
+            }
+        }
+        val runtimes = ProviderRuntimeRegistry(
+            dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry(),
+            QuotaFetchers(emptyList()),
+        )
+        runtimes.registerExternal(auth, fetcher)
+        val accounts = RoomExternalAccountsRepository(db.quotaDao(), db.accountOrderDao(), backgroundScope)
+        val quotas = RoomExternalQuotaRepository(db.quotaDao(), backgroundScope)
+        val manager = ExternalAccountManager(accounts, runtimes, quotas, credentials)
+
+        manager.signIn(providerId, "disabled-account")
+        manager.setAccountEnabled("disabled-account", false)
+
+        assertEquals(false, accounts.accounts.value.single().isEnabled)
+        assertEquals(true, runCatching { manager.refresh("disabled-account") }.isFailure)
+        assertEquals(true, runCatching { manager.reconnect("disabled-account") }.isFailure)
+        assertEquals(1, authenticationCalls)
+        assertEquals(0, quotaCalls)
+        assertEquals("secret-token-1", credentials.load(providerId, "disabled-account")?.accessToken)
+
+        manager.setAccountEnabled("disabled-account", true)
+        assertEquals(QuotaErrorKind.Network, (manager.refresh("disabled-account") as ProviderQuotaResult.Failure).kind)
+        assertEquals(1, quotaCalls)
+    }
+
+    @Test
     fun `refresh state remains visible until the provider fetch finishes`() = runTest(UnconfinedTestDispatcher()) {
         val providerId = ProviderId("community-provider")
         val credentials = InMemoryExternalCredentialStore()
