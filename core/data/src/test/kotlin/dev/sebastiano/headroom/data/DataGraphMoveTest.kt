@@ -63,6 +63,43 @@ class DataGraphMoveTest {
     }
 
     @Test
+    fun `data graph exposes runtime replacement and removal without deleting credentials`() = runTest {
+        val graph = open()
+        val originalAuth = graph.providerRuntime[Provider.Claude].auth
+        val replacementAuth =
+            dev.sebastiano.headroom.auth.ProviderAuthConnector(
+                Provider.Claude,
+                graph.authMethods,
+                graph.tokenStore,
+                graph.credentialProvider,
+            )
+        val replacementQuota =
+            object : QuotaFetcher {
+                override val provider = Provider.Claude
+
+                override suspend fun fetch(credentials: ProviderCredentials): QuotaResult =
+                    QuotaResult.Failure(QuotaErrorKind.Network, "Replacement test")
+            }
+        val persisted = graph.providerRuntime[Provider.Claude].persist(
+            "dynamic-account",
+            tokens,
+            expectedRevision = null,
+        )
+
+        val previous = graph.replaceProviderRuntime(replacementAuth, replacementQuota)
+
+        assertEquals(originalAuth, previous?.auth)
+        assertEquals(replacementAuth, graph.providerRuntime[Provider.Claude].auth)
+        assertEquals("token", graph.providerRuntime[Provider.Claude].restore("dynamic-account")?.accessToken)
+
+        val removed = graph.removeProviderRuntime(Provider.Claude.id)
+
+        assertEquals(replacementAuth, removed?.auth)
+        assertEquals(null, graph.providerRuntime.getById(Provider.Claude.id))
+        assertEquals(persisted?.accessToken, graph.tokenStore.load(Provider.Claude, "dynamic-account")?.accessToken)
+    }
+
+    @Test
     fun `without a move the app signs in and syncs`() = runTest {
         val graph = open()
         graph.saveSignIn { complete(tokens) }

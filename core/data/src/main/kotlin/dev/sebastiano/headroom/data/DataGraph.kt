@@ -7,6 +7,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import dev.sebastiano.headroom.auth.AuthMethods
+import dev.sebastiano.headroom.auth.ProviderAuthConnector
 import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.TokenStore
 import dev.sebastiano.headroom.data.account.AccountQuotaFetcher
@@ -55,6 +56,7 @@ import dev.sebastiano.headroom.model.ResetAttempts
 import dev.sebastiano.headroom.model.ResetEventLog
 import dev.sebastiano.headroom.model.ResetProvider
 import dev.sebastiano.headroom.model.SettingsRepository
+import dev.sebastiano.headroom.quota.QuotaFetcher
 import dev.sebastiano.headroom.quota.QuotaFetchers
 import dev.sebastiano.headroom.quota.ResetClients
 import dev.sebastiano.headroom.quota.ResetLog
@@ -127,6 +129,46 @@ public class DataGraph(
      */
     public val providerRuntime: ProviderRuntimeRegistry =
         ProviderRuntimeRegistry(providerAuthConnectors, quotaFetchers)
+
+    /**
+     * Replaces one provider's live auth and quota implementations.
+     *
+     * This is the supported entry point for installing or upgrading a provider implementation
+     * after graph construction. Existing account credentials remain in [tokenStore] and are not
+     * copied, migrated, or removed by a runtime replacement.
+     */
+    public fun replaceProviderRuntime(
+        auth: ProviderAuthConnector,
+        quotaFetcher: QuotaFetcher,
+    ): dev.sebastiano.headroom.data.account.ProviderRuntimeConnector? =
+        providerRuntime.replace(auth, quotaFetcher)
+
+    /**
+     * Replaces several provider implementations after validating the whole batch.
+     * The returned previous runtimes follow the input order.
+     */
+    public fun replaceProviderRuntimes(
+        connectors: List<Pair<ProviderAuthConnector, QuotaFetcher>>,
+    ): List<dev.sebastiano.headroom.data.account.ProviderRuntimeConnector?> =
+        providerRuntime.replaceAll(connectors)
+
+    /**
+     * Removes one provider's runtime while retaining all persisted account credentials.
+     * A later replacement can reactivate those credentials.
+     */
+    public fun removeProviderRuntime(
+        providerId: String,
+    ): dev.sebastiano.headroom.data.account.ProviderRuntimeConnector? =
+        providerRuntime.unregister(providerId)
+
+    /**
+     * Removes several provider runtimes after validating the entire request.
+     * Results preserve the requested order; absent providers are represented by null.
+     */
+    public fun removeProviderRuntimes(
+        providerIds: List<String>,
+    ): List<dev.sebastiano.headroom.data.account.ProviderRuntimeConnector?> =
+        providerRuntime.unregisterAll(providerIds)
 
     private val storage = openHeadroomStorage(appContext, scope)
 
