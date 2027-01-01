@@ -59,8 +59,10 @@ public class SecureExternalCredentialStore(
     }
 
     private fun credentialKey(providerId: ProviderId, accountId: String): String {
+        val digits = "0123456789abcdef"
         val encoded = accountId.encodeToByteArray().joinToString("") { byte ->
-            "%02x".format(byte.toInt() and 0xff)
+            val value = byte.toInt() and 0xff
+            "${digits[value ushr 4]}${digits[value and 0x0f]}"
         }
         return "external.${providerId.value}.$encoded"
     }
