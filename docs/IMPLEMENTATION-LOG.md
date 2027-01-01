@@ -196,3 +196,6 @@ explicites et couvrir les conflits CAS et les erreurs de stockage.
 - Tests/build/CI non exécutés.
 
 **Prochaine tâche :** couvrir explicitement les courses de migration et de sign-in, puis intégrer le statut actif/inactif des comptes dans le repository et dans la sélection des comptes à synchroniser.
+
+
+- Couverture supplémentaire : test du sign-out avec registre auth/runtime injecté, vérifiant la suppression via namespace du credential canonique et de l'alias historique. Commit : `90ed02cf`.
