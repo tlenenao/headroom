@@ -11,6 +11,12 @@ import dev.sebastiano.headroom.auth.ExternalCredentialStore
 import dev.sebastiano.headroom.auth.ExternalProviderAuthConnector
 import dev.sebastiano.headroom.auth.ExternalProviderAuthenticator
 import dev.sebastiano.headroom.auth.ExternalCredentialProvider
+import dev.sebastiano.headroom.auth.ExternalCredentialRefresher
+import dev.sebastiano.headroom.auth.KtorAuthHttpClient
+import dev.sebastiano.headroom.auth.McpOAuthTokenRefresher
+import dev.sebastiano.headroom.auth.ExternalProviderAuthenticator
+import dev.sebastiano.headroom.quota.KtorQuotaHttpClient
+import dev.sebastiano.headroom.quota.PerplexityComputerQuotaFetcher
 import dev.sebastiano.headroom.auth.ProviderAuthConnector
 import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.TokenStore
@@ -278,6 +284,36 @@ public class DataGraph(
     ) {
         require(auth.providerId.value.isNotBlank())
         providerRuntime.registerExternal(auth, quotaFetcher)
+    }
+
+    /**
+     * Installs Perplexity Computer's OAuth-backed MCP quota connector.
+     *
+     * The platform supplies the interactive browser authenticator; this graph owns the encrypted
+     * credential store, refresh coordinator and production quota transport. Repeated installation
+     * is rejected by the runtime registry instead of silently replacing a live connector.
+     */
+    public fun installPerplexityComputerRuntime(
+        authenticator: ExternalProviderAuthenticator,
+    ): ExternalProviderAuthConnector {
+        val providerId = ProviderId("perplexity-computer")
+        val refresher: ExternalCredentialRefresher =
+            McpOAuthTokenRefresher(KtorAuthHttpClient())
+        val refreshCoordinator = ExternalCredentialProvider(
+            store = externalCredentialStore,
+            refreshers = mapOf(providerId to refresher),
+            clock = Clock.System,
+        )
+        val auth = createExternalProviderAuthConnector(
+            providerId = providerId,
+            authenticator = authenticator,
+            credentialProvider = refreshCoordinator,
+        )
+        registerExternalProviderRuntime(
+            auth = auth,
+            quotaFetcher = PerplexityComputerQuotaFetcher(KtorQuotaHttpClient()),
+        )
+        return auth
     }
 
     /** The user's hub. While there is one, it has the accounts, and the app's own ones wait. */
