@@ -255,14 +255,15 @@ public class SignInManager(
         accountId: String,
         tokens: TokenSet,
         expectedRevision: Long?,
-    ): StoredCredential? =
-        runtimeConnectors?.get(tokens.provider)?.persist(accountId, tokens, expectedRevision)
-            ?: authConnectors?.get(tokens.provider)?.persist(accountId, tokens, expectedRevision)
-            ?: if (runtimeConnectors == null && authConnectors == null) {
-                store.save(tokens.toCredential(accountId), expectedRevision)
-            } else {
-                null
-            }
+    ): StoredCredential? {
+        runtimeConnectors?.let { registry ->
+            return registry[tokens.provider].persist(accountId, tokens, expectedRevision)
+        }
+        authConnectors?.let { registry ->
+            return registry.get(tokens.provider).persist(accountId, tokens, expectedRevision)
+        }
+        return store.save(tokens.toCredential(accountId), expectedRevision)
+    }
 
     public suspend fun signOut(accountId: String) {
         secondaryLock.withLock {
