@@ -5,6 +5,7 @@ import dev.sebastiano.headroom.auth.AuthMethods
 import dev.sebastiano.headroom.auth.CredentialKind
 import dev.sebastiano.headroom.auth.CursorCredential
 import dev.sebastiano.headroom.auth.InMemoryTokenStore
+import dev.sebastiano.headroom.auth.LinkedCredentialNamespace
 import dev.sebastiano.headroom.auth.TokenSet
 import dev.sebastiano.headroom.auth.ZCodeCredential
 import dev.sebastiano.headroom.data.AccountsRepository
