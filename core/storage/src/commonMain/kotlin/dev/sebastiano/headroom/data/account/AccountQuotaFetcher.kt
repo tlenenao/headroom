@@ -13,6 +13,9 @@ import dev.sebastiano.headroom.model.QuotaErrorKind
 import dev.sebastiano.headroom.model.QuotaResult
 import dev.sebastiano.headroom.quota.CursorSignIn
 import dev.sebastiano.headroom.quota.ProviderCredentials
+import dev.sebastiano.headroom.model.ProviderId
+import dev.sebastiano.headroom.quota.ProviderQuotaFetcherRegistry
+import dev.sebastiano.headroom.quota.ProviderQuotaResult
 import dev.sebastiano.headroom.quota.QuotaFetchers
 import dev.sebastiano.headroom.quota.ProviderConnectorRegistry
 import dev.sebastiano.headroom.quota.ResetClients
@@ -48,6 +51,8 @@ public class AccountQuotaFetcher(
     private val connectors: ProviderConnectorRegistry,
     private val resets: ResetClients = ResetClients.None,
     private val runtime: ProviderRuntimeRegistry? = null,
+    private val externalQuotaFetchers: ProviderQuotaFetcherRegistry =
+        runtime?.externalQuotas ?: ProviderQuotaFetcherRegistry(),
 ) {
     /** Source-compatible adapter for callers that still construct the legacy fetcher collection. */
     public constructor(
@@ -117,6 +122,46 @@ public class AccountQuotaFetcher(
         }
     }
 
+    /**
+     * Executes an open-ended provider fetch with credentials already validated by its auth
+     * integration. Provider and account identities are checked at this boundary so a buggy
+     * connector cannot return another account's quota or impersonate a different provider.
+     *
+     * This accepts [ProviderId] rather than [Account]: the persisted Account model is still
+     * enum-backed. External account storage is being migrated separately. No credential is
+     * read, refreshed, or persisted by this method.
+     */
+    public suspend fun fetchExternal(
+        providerId: ProviderId,
+        accountId: String,
+        credentials: ProviderCredentials,
+    ): ProviderQuotaResult {
+        require(accountId.isNotBlank()) { "An external quota fetch needs an account id" }
+        val fetcher = externalQuotaFetchers.get(providerId)
+            ?: return ProviderQuotaResult.Failure(
+                QuotaErrorKind.Unknown,
+                "No external quota fetcher registered for " + providerId,
+            )
+        return when (val result = fetcher.fetch(credentials)) {
+            is ProviderQuotaResult.Failure -> result
+            is ProviderQuotaResult.Success -> {
+                val snapshot = result.snapshot
+                when {
+                    snapshot.providerId != providerId ->
+                        ProviderQuotaResult.Failure(
+                            QuotaErrorKind.Unknown,
+                            "External quota fetcher returned provider " + snapshot.providerId + " for " + providerId,
+                        )
+                    snapshot.accountId != accountId ->
+                        ProviderQuotaResult.Failure(
+                            QuotaErrorKind.Unknown,
+                            "External quota fetcher returned a snapshot for a different account",
+                        )
+                    else -> result
+                }
+            }
+        }
+    }
     /**
      * The credential of [account] as the reset redeemers need it, refreshed when needed. A reset
      * only ever uses a provider's own token, so this does not resolve a second sign-in's: waiting
