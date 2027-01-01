@@ -120,8 +120,15 @@ internal class RoomQuotaRepository(
     }
 
     override suspend fun removeAccount(accountId: String) {
-        lastCompactedAt.update { it - accountId }
-        dao.deleteAccount(accountId)
+        val job = claimInFlight(accountId, coalesce = false) ?: return
+        var completed = false
+        try {
+            lastCompactedAt.update { it - accountId }
+            dao.deleteAccount(accountId)
+            completed = true
+        } finally {
+            releaseInFlight(accountId, job, completed)
+        }
     }
 
     override suspend fun setAccountEnabled(accountId: String, enabled: Boolean) {

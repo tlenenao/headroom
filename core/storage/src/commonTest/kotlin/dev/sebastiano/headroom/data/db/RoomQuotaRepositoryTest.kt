@@ -18,6 +18,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
@@ -107,6 +108,32 @@ class RoomQuotaRepositoryTest {
             repo.setAccountEnabled("b", false)
             assertNull(repo.selectAccount(Provider.Claude))
             repo.refresh()
+        }
+
+    @Test
+    fun `removal waits for an in-flight refresh before deleting the account`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val entered = CompletableDeferred<Unit>()
+            val finish = CompletableDeferred<Unit>()
+            val repo =
+                repo(
+                    {
+                        entered.complete(Unit)
+                        finish.await()
+                        QuotaResult.Success(claude.snapshot!!)
+                    },
+                    backgroundScope,
+                )
+            repo.addAccount(account("a"))
+            val refreshing = async { repo.refresh("a") }
+            entered.await()
+            val removing = async { repo.removeAccount("a") }
+            assertFalse(removing.isCompleted)
+
+            finish.complete(Unit)
+            refreshing.await()
+            removing.await()
+            assertTrue(repo.current().isEmpty())
         }
 
     @Test
