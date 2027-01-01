@@ -151,6 +151,27 @@ class ProviderAuthConnectorTest {
     }
 
     @Test
+    fun `linked credential removal rejects a credential claiming another parent`() = runTest {
+        val store = InMemoryTokenStore()
+        val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), store)
+        val namespace = LinkedCredentialNamespace("browser-session") { "$it#legacy-browser" }
+        val forged = TokenSet(
+            Provider.MuseWeb,
+            CredentialKind.WebSession,
+            "sibling-cookie",
+            null,
+            null,
+        ).toCredential(namespace.storageId("parent-a"))
+            .copy(accountId = namespace.storageId("parent-b"))
+        store.save(forged, expectedRevision = null)
+
+        assertFailsWith<IllegalArgumentException> {
+            connector.removeLinked("parent-a", namespace)
+        }
+        assertEquals(forged, store.load(namespace.storageId("parent-a")))
+    }
+
+    @Test
     fun `registry rejects duplicate provider identities`() {
         val store = InMemoryTokenStore()
         val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), store)
