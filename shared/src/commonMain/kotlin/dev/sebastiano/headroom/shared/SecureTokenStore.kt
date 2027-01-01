@@ -76,6 +76,15 @@ public class SecureTokenStore(private val values: SecureValueStore) : TokenStore
         }
     }
 
+    override suspend fun delete(accountId: String, expectedRevision: Long): Boolean =
+        mutex.withLock {
+            if (read(accountId)?.revision != expectedRevision) return@withLock false
+            if (!values.delete(credentialKey(accountId))) {
+                throw IOException("Could not remove the sign-in from the keychain")
+            }
+            true
+        }
+
     private fun read(accountId: String): StoredCredential? =
         values.read(credentialKey(accountId))?.let { stored ->
             // A credential that cannot be read is treated as missing: the user signs in again.
