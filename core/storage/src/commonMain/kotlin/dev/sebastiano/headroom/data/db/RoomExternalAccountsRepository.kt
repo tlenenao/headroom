@@ -95,7 +95,7 @@ public class RoomExternalAccountsRepository(
         val row = if (accountId != null) {
             order.account(accountId)?.takeIf { it.provider == providerId.value && it.isEnabled }
         } else {
-            order.preferredAccount(providerId.value)?.takeIf { it.isEnabled }
+            order.preferredEnabled(providerId.value)
         } ?: return null
         return ExternalAccount(
             id = row.id,

@@ -27,8 +27,6 @@ class RoomExternalAccountsRepositoryTest {
         val repo = RoomExternalAccountsRepository(dao, order, backgroundScope)
         val provider = ProviderId("community-provider")
 
-        repo.addAccount(ExternalAccount("ext-1", provider, "first@example.test"))
-        repo.addAccount(ExternalAccount("ext-2", provider, "second@example.test"))
         order.insertAccountLast(
             AccountEntity(
                 id = "claude-1",
@@ -39,6 +37,8 @@ class RoomExternalAccountsRepositoryTest {
                 lastError = null,
             ),
         )
+        repo.addAccount(ExternalAccount("ext-1", provider, "first@example.test"))
+        repo.addAccount(ExternalAccount("ext-2", provider, "second@example.test"))
 
         assertEquals(listOf("ext-1", "ext-2"), repo.accounts.first().map { it.id })
         assertEquals("community-provider", repo.accounts.first().first().providerId.value)
