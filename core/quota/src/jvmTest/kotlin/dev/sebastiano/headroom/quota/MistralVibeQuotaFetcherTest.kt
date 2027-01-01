@@ -96,7 +96,7 @@ class MistralVibeQuotaFetcherTest {
 
     @Test
     fun `maps expired sign in and malformed budget separately`() = runTest {
-        val authResponses = mutableListOf(QuotaHttpResponse(401))
+        val authResponses = mutableListOf(QuotaHttpResponse(401), QuotaHttpResponse(401))
         val auth = assertIs<ProviderQuotaResult.Failure>(
             fetcher(authResponses).fetch(ProviderCredentials("expired", accountId = "a")),
         )
