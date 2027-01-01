@@ -77,14 +77,30 @@ public class SignInManager(
     /** Serializes linked sign-ins against parent deletion. */
     private val secondaryLock = Mutex()
 
-    public suspend fun complete(tokens: TokenSet): Account {
+    public suspend fun complete(tokens: TokenSet): Account =
+        secondaryLock.withLock { completeLocked(tokens) }
+
+    /** Must be called while [secondaryLock] is held, so sign-out cannot split credential creation
+     * from parent creation and leave an orphaned credential. */
+    private suspend fun completeLocked(tokens: TokenSet): Account {
         val validated = validateApiKey(tokens)
         val account =
             Account(newAccountId(), tokens.provider, tokens.label ?: tokens.provider.displayName)
         if (persistCredential(account.id, tokens, expectedRevision = null) == null) {
             throw IOException("Could not save the sign-in of account ${account.id}")
         }
-        accounts.addAccount(account)
+        try {
+            accounts.addAccount(account)
+        } catch (failure: Throwable) {
+            // The credential is written first because the repository has no cross-store
+            // transaction. Roll it back if the parent cannot be created.
+            try {
+                store.delete(account.id)
+            } catch (cleanupFailure: Throwable) {
+                failure.addSuppressed(cleanupFailure)
+            }
+            throw failure
+        }
         onSignedIn()
         storeValidatedOrRefresh(account.id, validated)
         return account
@@ -101,10 +117,14 @@ public class SignInManager(
      * @throws AuthException when validating an API key fails because of a network or fetch error.
      * @throws IOException when the token store keeps refusing the save.
      */
-    public suspend fun reauthenticate(accountId: String, tokens: TokenSet): Account {
+    public suspend fun reauthenticate(accountId: String, tokens: TokenSet): Account =
+        secondaryLock.withLock { reauthenticateLocked(accountId, tokens) }
+
+    /** Must share the lifecycle lock with sign-out and linked-credential writes. */
+    private suspend fun reauthenticateLocked(accountId: String, tokens: TokenSet): Account {
         val account =
             accounts.current().firstOrNull { it.account.id == accountId }?.account
-                ?: return complete(tokens)
+                ?: return completeLocked(tokens)
         if (account.provider != tokens.provider) {
             throw DifferentAccountException(accountId)
         }
