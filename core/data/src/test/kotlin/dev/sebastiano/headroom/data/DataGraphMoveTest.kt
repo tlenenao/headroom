@@ -100,6 +100,43 @@ class DataGraphMoveTest {
     }
 
     @Test
+    fun `data graph registers removed runtime again and reports capability availability`() = runTest {
+        val graph = open()
+        val auth = graph.providerRuntime[Provider.Claude].auth
+        val quota =
+            object : QuotaFetcher {
+                override val provider = Provider.Claude
+
+                override suspend fun fetch(credentials: ProviderCredentials): QuotaResult =
+                    QuotaResult.Failure(QuotaErrorKind.Network, "Reinstalled test")
+            }
+        val credential = graph.providerRuntime[Provider.Claude].persist(
+            "reinstalled-account",
+            tokens,
+            expectedRevision = null,
+        )
+
+        graph.removeProviderRuntime(Provider.Claude.id)
+        assertEquals(false, graph.providerRuntimeAvailability(Provider.Claude.id).isReady)
+        assertEquals(false, graph.providerRuntimeAvailability(Provider.Claude.id).hasAuthentication)
+        assertEquals(false, graph.providerRuntimeAvailability(Provider.Claude.id).hasQuota)
+
+        graph.registerProviderRuntime(auth, quota)
+
+        val availability = graph.providerRuntimeAvailability(Provider.Claude.id)
+        assertEquals(true, availability.isReady)
+        assertEquals(true, availability.hasAuthentication)
+        assertEquals(true, availability.hasQuota)
+        assertEquals(
+            credential?.accessToken,
+            graph.providerRuntime[Provider.Claude].restore("reinstalled-account")?.accessToken,
+        )
+        assertFailsWith<IllegalArgumentException> {
+            graph.registerProviderRuntime(auth, quota)
+        }
+    }
+
+    @Test
     fun `without a move the app signs in and syncs`() = runTest {
         val graph = open()
         graph.saveSignIn { complete(tokens) }

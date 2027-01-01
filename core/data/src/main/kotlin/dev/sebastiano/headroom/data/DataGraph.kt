@@ -131,6 +131,38 @@ public class DataGraph(
         ProviderRuntimeRegistry(providerAuthConnectors, quotaFetchers)
 
     /**
+     * Installs a provider runtime that is not currently registered.
+     *
+     * Registration fails if either authentication or quota is already installed. Use
+     * [replaceProviderRuntime] when deliberately replacing an existing complete runtime.
+     * Persisted credentials are retained and become usable again when the provider is installed.
+     */
+    public fun registerProviderRuntime(
+        auth: ProviderAuthConnector,
+        quotaFetcher: QuotaFetcher,
+    ) {
+        providerRuntime.register(auth, quotaFetcher)
+    }
+
+    /** Installs several new provider runtimes after validating the complete batch. */
+    public fun registerProviderRuntimes(
+        connectors: List<Pair<ProviderAuthConnector, QuotaFetcher>>,
+    ) {
+        providerRuntime.registerAll(connectors)
+    }
+
+    /** Reports installed authentication and quota capabilities for one provider id. */
+    public fun providerRuntimeAvailability(
+        providerId: String,
+    ): dev.sebastiano.headroom.data.account.ProviderRuntimeAvailability =
+        providerRuntime.availability(providerId)
+
+    /** Returns a point-in-time availability snapshot for all known provider ids. */
+    public fun providerRuntimeAvailability():
+        List<dev.sebastiano.headroom.data.account.ProviderRuntimeAvailability> =
+        providerRuntime.availability()
+
+    /**
      * Replaces one provider's live auth and quota implementations.
      *
      * This is the supported entry point for installing or upgrading a provider implementation
