@@ -13,6 +13,7 @@ import dev.sebastiano.headroom.model.QuotaResult
 import dev.sebastiano.headroom.quota.CursorSignIn
 import dev.sebastiano.headroom.quota.ProviderCredentials
 import dev.sebastiano.headroom.quota.QuotaFetchers
+import dev.sebastiano.headroom.quota.ProviderConnectorRegistry
 import dev.sebastiano.headroom.quota.ResetClients
 import dev.sebastiano.headroom.quota.ResetRead
 import dev.sebastiano.headroom.quota.ZCodeSignIn
@@ -43,12 +44,19 @@ import kotlinx.io.IOException
  */
 public class AccountQuotaFetcher(
     private val credentials: CredentialProvider,
-    private val fetchers: QuotaFetchers,
+    private val connectors: ProviderConnectorRegistry,
     private val resets: ResetClients = ResetClients.None,
 ) {
+    /** Source-compatible adapter for callers that still construct the legacy fetcher collection. */
+    public constructor(
+        credentials: CredentialProvider,
+        fetchers: QuotaFetchers,
+        resets: ResetClients = ResetClients.None,
+    ) : this(credentials, fetchers.connectors, resets)
+
     public suspend fun fetch(account: Account): QuotaResult {
         val fetcher =
-            fetchers.getOrNull(account.provider)
+            connectors.getOrNull(account.provider)?.quotaFetcher
                 ?: return QuotaResult.Failure(
                     QuotaErrorKind.Unknown,
                     "No quota fetcher for ${account.provider}",
