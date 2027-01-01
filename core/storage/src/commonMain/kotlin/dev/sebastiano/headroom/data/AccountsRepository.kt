@@ -24,7 +24,15 @@ public interface AccountsRepository : QuotaRepository {
 
     /** Puts the accounts in the order of [orderedIds]. Every list of accounts follows it. */
     public suspend fun reorderAccounts(orderedIds: List<String>)
-    public suspend fun setAccountEnabled(accountId: String, enabled: Boolean)
-    public suspend fun setDefaultAccount(provider: dev.sebastiano.headroom.model.Provider, accountId: String?)
-    public suspend fun selectAccount(provider: dev.sebastiano.headroom.model.Provider, accountId: String? = null): Account?
+    public suspend fun setAccountEnabled(accountId: String, enabled: Boolean) {
+        throw UnsupportedOperationException("Account lifecycle changes are not supported by this repository")
+    }
+    public suspend fun setDefaultAccount(provider: dev.sebastiano.headroom.model.Provider, accountId: String?) {
+        throw UnsupportedOperationException("Default account changes are not supported by this repository")
+    }
+    public suspend fun selectAccount(provider: dev.sebastiano.headroom.model.Provider, accountId: String? = null): Account? {
+        val available = current().map { it.account }.filter { it.provider == provider && it.isEnabled }
+        return if (accountId != null) available.firstOrNull { it.id == accountId }
+        else available.firstOrNull { it.isDefault } ?: available.firstOrNull()
+    }
 }

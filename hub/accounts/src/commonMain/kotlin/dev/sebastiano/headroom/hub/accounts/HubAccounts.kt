@@ -153,6 +153,14 @@ public class HubAccounts(private val live: HubLive, scope: CoroutineScope) : Acc
 
     override suspend fun relabelAccount(accountId: String, label: String): Unit = Unit
 
+    override suspend fun setAccountEnabled(accountId: String, enabled: Boolean) {
+        throw UnsupportedOperationException("Change account activation on the hub is not supported by this protocol yet")
+    }
+
+    override suspend fun setDefaultAccount(provider: dev.sebastiano.headroom.model.Provider, accountId: String?) {
+        throw UnsupportedOperationException("Change the default account on the hub is not supported by this protocol yet")
+    }
+
     private fun accountsOf(view: HubView?): List<AccountState> {
         val canSignIn = LiveCapability.ADD_ACCOUNT in view?.state?.can.orEmpty()
         return view?.state?.accounts.orEmpty().mapNotNull { account ->
