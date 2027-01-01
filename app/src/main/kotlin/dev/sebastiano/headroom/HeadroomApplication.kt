@@ -1,6 +1,9 @@
 package dev.sebastiano.headroom
 
 import android.app.Application
+import dev.sebastiano.headroom.auth.McpOAuthClient
+import dev.sebastiano.headroom.model.ProviderId
+import dev.sebastiano.headroom.ui.accounts.PerplexityComputerAuthenticator
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.work.Configuration
@@ -126,6 +129,9 @@ open class HeadroomApplication :
         if (!usesDataLayer) return
         registerActivityLifecycleCallbacks(foreground)
         dataGraph.start()
+        dataGraph.installPerplexityComputerRuntime(
+            PerplexityComputerAuthenticator(this),
+        )
         appScope.launch {
             dataGraph.settings.settings
                 .map { it.motion == MotionPreference.Reduced }
