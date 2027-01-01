@@ -42,9 +42,11 @@ class SignInManagerTest {
 
         /** When set, removing an account waits for it. */
         var removeGate: CompletableDeferred<Unit>? = null
+        var addFailure: Throwable? = null
         override val accounts: StateFlow<List<AccountState>> = state
 
         override suspend fun addAccount(account: Account) {
+            addFailure?.let { throw it }
             state.value = state.value + AccountState(account, null)
         }
 
@@ -104,6 +106,19 @@ class SignInManagerTest {
         assertEquals("access", store.load("new-id")?.accessToken)
         assertEquals(listOf(account), accounts.state.value.map { it.account })
         assertEquals(listOf<String?>("new-id"), accounts.refreshed)
+    }
+
+    @Test
+    fun `failed parent creation rolls back the newly persisted credential`() = runTest {
+        val store = InMemoryTokenStore()
+        val accounts = MemoryAccounts()
+        accounts.addFailure = IllegalStateException("repository unavailable")
+        val manager = SignInManager(store, accounts) { "orphan-candidate" }
+
+        assertFailsWith<IllegalStateException> { manager.complete(tokens) }
+
+        assertNull(store.load("orphan-candidate"))
+        assertEquals(emptyList(), accounts.state.value)
     }
 
     @Test
