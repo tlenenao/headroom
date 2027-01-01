@@ -146,7 +146,7 @@ public class ExternalProviderRuntimeConnector internal constructor(
     }
 
     public val metadata: ProviderConnectorMetadata =
-        ProviderConnectorMetadata(providerId.value, providerId.value, emptySet())
+        ProviderConnectorMetadata(providerId.value, auth.displayName, emptySet())
 
     init {
         require(quotaFetcher.providerId == providerId) {
