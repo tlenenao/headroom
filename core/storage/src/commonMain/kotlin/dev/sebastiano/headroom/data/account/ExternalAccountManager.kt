@@ -1,6 +1,7 @@
 package dev.sebastiano.headroom.data.account
 
 import dev.sebastiano.headroom.auth.ExternalStoredCredential
+import dev.sebastiano.headroom.auth.ExternalCredentialStore
 import dev.sebastiano.headroom.model.ExternalAccount
 import dev.sebastiano.headroom.model.ExternalAccountsRepository
 import dev.sebastiano.headroom.model.ExternalQuotaRepository
@@ -18,6 +19,7 @@ public class ExternalAccountManager(
     private val accounts: ExternalAccountsRepository,
     private val runtimes: ProviderRuntimeRegistry,
     private val quotas: ExternalQuotaRepository,
+    private val credentials: ExternalCredentialStore? = null,
 ) {
     /** Signs in, then publishes the account in the persistent account catalogue. */
     public suspend fun signIn(providerId: ProviderId, accountId: String): ExternalAccount {
@@ -71,8 +73,20 @@ public class ExternalAccountManager(
     public suspend fun removeAccount(accountId: String) {
         val account = accounts.accounts.value.firstOrNull { it.id == accountId } ?: return
         val runtime = runtimes.getExternalRuntimeById(account.providerId)
-            ?: error("Cannot remove credentials while ${account.providerId} authentication is unavailable")
-        runtime.removeAccount(accountId)
+        if (runtime != null) {
+            runtime.removeAccount(accountId)
+        } else {
+            // Runtime unregistration preserves credentials for a possible reinstall. Permanent
+            // deletion must nevertheless work while the provider implementation is absent.
+            val store = credentials
+                ?: error("Cannot remove credentials while ${account.providerId} authentication is unavailable")
+            val credential = store.load(account.providerId, accountId)
+            if (credential != null) {
+                check(store.delete(account.providerId, accountId, credential.revision)) {
+                    "External credentials changed while removing account $accountId"
+                }
+            }
+        }
         accounts.removeAccount(accountId)
     }
 
@@ -118,9 +132,7 @@ public class ExternalAccountManager(
     public suspend fun removeProviderAccounts(providerId: ProviderId) {
         val targets = accounts.accounts.value.filter { it.providerId == providerId }
         if (targets.isEmpty()) return
-        check(runtimes.getExternalRuntimeById(providerId) != null) {
-            "Cannot remove provider accounts while $providerId authentication is unavailable"
-        }
+        // Account deletion is explicit and must remain available after runtime uninstallation.
         targets.forEach { account -> removeAccount(account.id) }
     }
 

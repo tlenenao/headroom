@@ -249,6 +249,7 @@ public class DataGraph(
             accounts = storage.externalAccounts(scope),
             runtimes = providerRuntime,
             quotas = externalQuotaRepository,
+            credentials = externalCredentialStore,
         )
 
     /**
