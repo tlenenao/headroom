@@ -143,8 +143,11 @@ public class AccountQuotaFetcher(
         if (account.provider != Provider.Grok) return null
         return try {
             val credential =
-                runtime?.get(account.provider)?.validateLinked(account.id, CURSOR_NAMESPACE)
-                    ?: credentials.validCredential(CURSOR_NAMESPACE.legacyStorageId(account.id) ?: CURSOR_NAMESPACE.storageId(account.id))
+                runtime?.getById(account.provider.id)?.validateLinked(account.id, CURSOR_NAMESPACE)
+                    ?: credentials.validCredential(
+                        CURSOR_NAMESPACE.legacyStorageId(account.id) ?: CURSOR_NAMESPACE.storageId(account.id),
+                        account.provider,
+                    )
             CursorSignIn.Ready(credential.accessToken)
         } catch (failure: AuthException) {
             when (failure) {
@@ -167,8 +170,11 @@ public class AccountQuotaFetcher(
         if (account.provider != Provider.ZAi) return null
         return try {
             val credential =
-                runtime?.get(account.provider)?.validateLinked(account.id, ZCODE_NAMESPACE)
-                    ?: credentials.validCredential(ZCODE_NAMESPACE.legacyStorageId(account.id) ?: ZCODE_NAMESPACE.storageId(account.id))
+                runtime?.getById(account.provider.id)?.validateLinked(account.id, ZCODE_NAMESPACE)
+                    ?: credentials.validCredential(
+                        ZCODE_NAMESPACE.legacyStorageId(account.id) ?: ZCODE_NAMESPACE.storageId(account.id),
+                        account.provider,
+                    )
             val tokens = credential.refreshToken?.let(ZCodeTokens::decode)
             if (tokens == null) ZCodeSignIn.Missing
             else ZCodeSignIn.Ready(tokens.zCodeJwt, credential.accessToken)
@@ -189,7 +195,7 @@ public class AccountQuotaFetcher(
     }
 
     private suspend fun validCredential(account: Account): StoredCredential =
-        runtime?.get(account.provider)?.validate(account.id)
+        runtime?.getById(account.provider.id)?.validate(account.id)
             ?: credentials.validCredential(account.id, account.provider)
 
     private fun StoredCredential.toProviderCredentials(
