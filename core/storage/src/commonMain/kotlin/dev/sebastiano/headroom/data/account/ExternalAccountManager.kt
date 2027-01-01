@@ -74,7 +74,12 @@ public class ExternalAccountManager(
         val account = accounts.accounts.value.firstOrNull { it.id == accountId } ?: return
         val runtime = runtimes.getExternalRuntimeById(account.providerId)
         if (runtime != null) {
-            runtime.removeAccount(accountId)
+            val removed = runtime.removeAccount(accountId)
+            if (!removed) {
+                // A runtime can report "not found" when its credential payload is unreadable.
+                // The durable store can still purge the account-scoped entry without decoding it.
+                credentials?.deleteIfPresent(account.providerId, accountId)
+            }
         } else {
             // Runtime unregistration preserves credentials for a possible reinstall. Permanent
             // deletion must nevertheless work while the provider implementation is absent.

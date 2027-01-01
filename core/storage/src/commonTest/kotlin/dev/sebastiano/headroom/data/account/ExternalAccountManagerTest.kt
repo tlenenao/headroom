@@ -214,4 +214,63 @@ class ExternalAccountManagerTest {
         assertEquals(emptyList(), accounts.accounts.value)
         assertNull(credentialStore.load(providerId, "account-1"))
     }
+
+    @Test
+    fun `installed runtime falls back to durable purge when credential cannot be decoded`() = runTest(UnconfinedTestDispatcher()) {
+        val providerId = ProviderId("community-provider")
+        val backingStore = InMemoryExternalCredentialStore()
+        val unreadableStore = object : ExternalCredentialStore {
+            override suspend fun load(
+                providerId: ProviderId,
+                accountId: String,
+            ): ExternalStoredCredential? = null
+
+            override suspend fun save(
+                credential: ExternalStoredCredential,
+                expectedRevision: Long?,
+            ): ExternalStoredCredential? = backingStore.save(credential, expectedRevision)
+
+            override suspend fun delete(
+                providerId: ProviderId,
+                accountId: String,
+                expectedRevision: Long,
+            ): Boolean = false
+
+            override suspend fun deleteIfPresent(providerId: ProviderId, accountId: String): Boolean {
+                val stored = backingStore.load(providerId, accountId) ?: return false
+                return backingStore.delete(providerId, accountId, stored.revision)
+            }
+        }
+        val auth = ExternalProviderAuthConnector(
+            providerId,
+            unreadableStore,
+            ExternalProviderAuthenticator { accountId ->
+                ExternalStoredCredential(providerId, accountId, "secret-$accountId")
+            },
+        )
+        val fetcher = object : ProviderQuotaFetcher {
+            override val providerId = providerId
+            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult =
+                ProviderQuotaResult.Failure(QuotaErrorKind.Unknown, "not used")
+        }
+        val runtimes = ProviderRuntimeRegistry(
+            dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry(),
+            QuotaFetchers(emptyList()),
+        )
+        runtimes.registerExternal(auth, fetcher)
+        val accounts = RoomExternalAccountsRepository(db.quotaDao(), db.accountOrderDao(), backgroundScope)
+        val quotas = RoomExternalQuotaRepository(db.quotaDao(), backgroundScope)
+        val manager = ExternalAccountManager(accounts, runtimes, quotas, unreadableStore)
+
+        manager.signIn(providerId, "account-1")
+        assertEquals("secret-account-1", backingStore.load(providerId, "account-1")?.accessToken)
+
+        manager.removeAccount("account-1")
+
+        assertNull(backingStore.load(providerId, "account-1"))
+        assertEquals(emptyList(), accounts.accounts.value)
+        assertEquals(emptyList(), quotas.history("account-1", "weekly").first())
+    }
+
+
 }
