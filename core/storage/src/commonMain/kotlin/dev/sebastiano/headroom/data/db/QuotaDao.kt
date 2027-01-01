@@ -24,7 +24,23 @@ public interface QuotaDao : UsageHistoryQueries, ResetEventQueries {
 
     @Upsert public suspend fun upsertAccount(account: AccountEntity)
 
-    @Query("DELETE FROM accounts WHERE id = :id") public suspend fun deleteAccount(id: String)
+    /** Deletes every account-owned record atomically, including external-provider history. */
+    @Transaction
+    public suspend fun deleteAccount(id: String) {
+        deleteWindows(id)
+        deleteUsagePointsForAccount(id)
+        deleteResetEventsForAccount(id)
+        deleteAccountRow(id)
+    }
+
+    @Query("DELETE FROM accounts WHERE id = :id")
+    public suspend fun deleteAccountRow(id: String)
+
+    @Query("DELETE FROM usage_points WHERE accountId = :accountId")
+    public suspend fun deleteUsagePointsForAccount(accountId: String)
+
+    @Query("DELETE FROM reset_events WHERE accountId = :accountId")
+    public suspend fun deleteResetEventsForAccount(accountId: String)
 
     @Query("UPDATE accounts SET nickname = :nickname WHERE id = :id")
     public suspend fun setNickname(id: String, nickname: String?)

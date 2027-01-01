@@ -59,6 +59,11 @@ class RoomExternalQuotaRepositoryTest {
             assertEquals(12.5, state.snapshot?.balance?.amount)
             assertEquals(42.0, state.snapshot?.windows?.single()?.usedPercent)
             assertEquals(listOf(42.0), repository.history("external-1", "weekly").first().map { it.usedPercent })
+
+            // Explicit account deletion must remove snapshots and the separately stored history.
+            accounts.removeAccount("external-1")
+            assertEquals(emptyList(), repository.accounts.first())
+            assertEquals(emptyList(), repository.history("external-1", "weekly").first())
         }
 
     @Test
