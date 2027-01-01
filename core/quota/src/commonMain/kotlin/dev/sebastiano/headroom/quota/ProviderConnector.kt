@@ -1,6 +1,6 @@
 package dev.sebastiano.headroom.quota
 
-import dev.sebastiano.headroom.model.Provider
+import dev.sebastiano.headroom.model.Provider\nimport dev.sebastiano.headroom.model.ProviderId
 
 /** Authentication mechanism actually implemented by a connector. */
 public enum class ProviderAuthenticationMethod {
@@ -18,7 +18,12 @@ public data class ProviderConnectorMetadata(
     val displayName: String,
     val authenticationMethods: Set<ProviderAuthenticationMethod>,
 ) {
+    /** Typed form of [id], suitable for routing without relying on enum ordinals. */
+    public val providerId: ProviderId
+        get() = ProviderId(id)
+
     init {
+        ProviderId(id)
         require(id.isNotBlank()) { "A connector needs a stable id" }
         require(displayName.isNotBlank()) { "A connector needs a display name" }
         require(authenticationMethods.isNotEmpty()) { "A connector must declare a supported authentication method" }
@@ -74,6 +79,9 @@ public class ProviderConnectorRegistry(connectors: List<ProviderConnector> = emp
         byProvider[provider] ?: throw NoSuchElementException("No connector for ${provider.id}")
 
     public fun getById(id: String): ProviderConnector? = byId[id]
+
+    /** Typed stable-id lookup; the String overload remains for persisted-id compatibility. */
+    public fun getById(id: ProviderId): ProviderConnector? = byId[id.value]
 
     public fun getOrNull(provider: Provider): ProviderConnector? = byProvider[provider]
 

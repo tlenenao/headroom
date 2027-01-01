@@ -1,6 +1,6 @@
 package dev.sebastiano.headroom.quota
 
-import dev.sebastiano.headroom.model.Provider
+import dev.sebastiano.headroom.model.Provider\nimport dev.sebastiano.headroom.model.ProviderId
 import kotlin.time.Clock
 
 /** Looks up the [QuotaFetcher] for a [Provider]. */
@@ -24,6 +24,10 @@ public class QuotaFetchers(fetchers: List<QuotaFetcher>) {
      * until quota results and persisted account models are migrated to arbitrary provider ids.
      */
     public fun getById(providerId: String): QuotaFetcher? =
+        connectors.getById(providerId)?.quotaFetcher
+
+    /** Typed stable-id lookup for callers that already hold a validated provider identity. */
+    public fun getById(providerId: ProviderId): QuotaFetcher? =
         connectors.getById(providerId)?.quotaFetcher
 
     /** Installs a production quota fetcher without rebuilding the registry. */

@@ -30,3 +30,29 @@ public enum class Provider(public val id: String, public val displayName: String
         public fun fromId(id: String): Provider? = entries.firstOrNull { it.id == id }
     }
 }
+
+
+/**
+ * Validated, stable identity for a provider, independent of the built-in provider catalogue.
+ *
+ * The value is the persisted connector id (for example `claude` or `muse-web`). Keeping this
+ * as a distinct type prevents display names and enum ordinals from becoming routing identities.
+ */
+@JvmInline
+public value class ProviderId(public val value: String) {
+    init {
+        require(ID_PATTERN.matches(value)) {
+            "Provider ids must be lowercase kebab-case identifiers"
+        }
+    }
+
+    override fun toString(): String = value
+
+    public companion object {
+        private val ID_PATTERN = Regex("[a-z0-9]+(?:-[a-z0-9]+)*")
+    }
+}
+
+/** Stable identity adapter for the built-in provider catalogue. */
+public val Provider.providerId: ProviderId
+    get() = ProviderId(id)

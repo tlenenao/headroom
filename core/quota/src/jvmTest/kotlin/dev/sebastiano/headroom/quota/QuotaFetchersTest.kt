@@ -1,6 +1,6 @@
 package dev.sebastiano.headroom.quota
 
-import dev.sebastiano.headroom.model.Provider
+import dev.sebastiano.headroom.model.Provider\nimport dev.sebastiano.headroom.model.ProviderId
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
@@ -41,8 +41,23 @@ class QuotaFetchersTest {
 
         assertSame(claude, fetchers[Provider.Claude])
         assertSame(claude, fetchers.getById("claude"))
+        assertSame(claude, fetchers.getById(ProviderId("claude")))
         assertEquals(null, fetchers.getById("not-installed"))
         assertEquals(null, fetchers.getOrNull(Provider.Codex))
+    }
+
+    @Test
+    fun `provider ids reject unstable or ambiguous identifiers`() {
+        assertEquals("muse-web", ProviderId("muse-web").value)
+        assertFailsWith<IllegalArgumentException> { ProviderId("") }
+        assertFailsWith<IllegalArgumentException> { ProviderId("Muse") }
+        assertFailsWith<IllegalArgumentException> { ProviderId("muse web") }
+        assertFailsWith<IllegalArgumentException> { ProviderId("../muse") }
+    }
+
+    @Test
+    fun `built in providers expose stable typed identities`() {
+        assertEquals(Provider.entries.map { it.id }, Provider.entries.map { it.providerId.value })
     }
 
     @Test
