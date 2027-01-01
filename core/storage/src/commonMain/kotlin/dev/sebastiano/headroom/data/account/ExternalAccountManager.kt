@@ -75,6 +75,43 @@ public class ExternalAccountManager(
         accounts.removeAccount(accountId)
     }
 
+    /**
+     * Refreshes every enabled external account once, in catalogue order. Disabled accounts are
+     * deliberately left untouched; one provider failure is returned alongside the other results
+     * and does not prevent subsequent accounts from refreshing.
+     */
+    public suspend fun refreshEnabledAccounts(): Map<String, ProviderQuotaResult> {
+        val targets = accounts.accounts.value.filter { it.isEnabled }
+        val results = linkedMapOf<String, ProviderQuotaResult>()
+        targets.forEach { account ->
+            val runtime = runtimes.getExternalRuntimeById(account.providerId)
+            if (runtime == null) {
+                val failure = ProviderQuotaResult.Failure(
+                    QuotaErrorKind.Auth,
+                    "No complete external runtime is installed for ${account.providerId}",
+                )
+                quotas.recordFailure(account.id, failure.kind)
+                results[account.id] = failure
+            } else {
+                results[account.id] = refresh(account.id)
+            }
+        }
+        return results
+    }
+
+    /**
+     * Permanently removes all local accounts for a provider, including their credentials and
+     * persisted quota history. Runtime unregistration alone intentionally preserves these records.
+     */
+    public suspend fun removeProviderAccounts(providerId: ProviderId) {
+        val targets = accounts.accounts.value.filter { it.providerId == providerId }
+        if (targets.isEmpty()) return
+        check(runtimes.getExternalRuntimeById(providerId) != null) {
+            "Cannot remove provider accounts while $providerId authentication is unavailable"
+        }
+        targets.forEach { account -> removeAccount(account.id) }
+    }
+
     public suspend fun renameAccount(accountId: String, nickname: String?) =
         accounts.renameAccount(accountId, nickname)
 
