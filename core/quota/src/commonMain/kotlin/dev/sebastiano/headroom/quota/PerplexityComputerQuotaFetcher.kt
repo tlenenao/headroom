@@ -3,6 +3,8 @@ package dev.sebastiano.headroom.quota
 import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.model.QuotaBalance
 import dev.sebastiano.headroom.model.QuotaErrorKind
+import dev.sebastiano.headroom.quota.ProviderQuotaResult.Failure
+import dev.sebastiano.headroom.quota.ProviderQuotaResult.Success
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.io.IOException
