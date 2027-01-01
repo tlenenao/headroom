@@ -172,6 +172,7 @@ class AppGraph(
     val reconnectExternalAccount: suspend (String) -> Unit = {},
     /** Enables or disables a persisted external account without deleting its credential. */
     val setExternalAccountEnabled: suspend (String, Boolean) -> Unit = { _, _ -> },
+    val renameExternalAccount: suspend (String, String?) -> Unit = { _, _ -> },
     /** Reads persisted usage history for an external account/window pair. */
     val externalQuotaHistory: (String, String) -> Flow<List<UsagePoint>> = { _, _ -> flowOf(emptyList()) },
 ) {
@@ -398,6 +399,10 @@ class AppGraph(
                 },
                 setExternalAccountEnabled = { accountId, enabled ->
                     data?.externalAccounts?.setAccountEnabled(accountId, enabled)
+                        ?: error("External account management is unavailable")
+                },
+                renameExternalAccount = { accountId, nickname ->
+                    data?.externalAccounts?.renameAccount(accountId, nickname)
                         ?: error("External account management is unavailable")
                 },
                 externalQuotaHistory = { accountId, windowId ->

@@ -115,6 +115,7 @@ internal fun HomeScaffold(
     onRemoveExternalAccount: suspend (String) -> Unit = {},
     onReconnectExternalAccount: suspend (String) -> Unit = {},
     onSetExternalAccountEnabled: suspend (String, Boolean) -> Unit = { _, _ -> },
+    onRenameExternalAccount: suspend (String, String?) -> Unit = { _, _ -> },
     externalQuotaHistory: (String, String) -> Flow<List<UsagePoint>> = { _, _ -> kotlinx.coroutines.flow.flowOf(emptyList()) },
     onSelectAccount: (String) -> Unit,
     onAlertChange: (String, String, Boolean) -> Unit,
@@ -198,6 +199,7 @@ internal fun HomeScaffold(
                             onRemoveExternalAccount = onRemoveExternalAccount,
                             onReconnectExternalAccount = onReconnectExternalAccount,
                             onSetExternalAccountEnabled = onSetExternalAccountEnabled,
+        onRenameExternalAccount = onRenameExternalAccount,
                             externalQuotaHistory = externalQuotaHistory,
                             onSelectAccount = onSelectAccount,
                             onSortChange = onSortChange,
@@ -558,6 +560,7 @@ private fun ListDetailPanes(
                             onSetEnabled = { enabled ->
                                 onSetExternalAccountEnabled(externalAccount.account.id, enabled)
                             },
+                            onRename = { nickname -> onRenameExternalAccount(externalAccount.account.id, nickname) },
                             onRemoved = { scope.launch { navigator.navigateBack() } },
                             modifier = Modifier.background(MaterialTheme.colorScheme.surface),
                         )

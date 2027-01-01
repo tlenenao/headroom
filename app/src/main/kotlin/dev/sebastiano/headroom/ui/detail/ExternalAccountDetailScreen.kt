@@ -13,6 +13,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,14 +46,57 @@ fun ExternalAccountDetailScreen(
     onRemove: suspend () -> Unit,
     onReconnect: suspend () -> Unit,
     onSetEnabled: suspend (Boolean) -> Unit,
+    onRename: suspend (String?) -> Unit,
     onRemoved: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     var busy by remember(account.account.id) { mutableStateOf(false) }
     var removeConfirmation by remember { mutableStateOf(false) }
+    var renameDialog by remember { mutableStateOf(false) }
+    var nickname by remember(account.account.id, account.account.nickname) { mutableStateOf(account.account.nickname.orEmpty()) }
     var actionError by remember(account.account.id) { mutableStateOf<String?>(null) }
     val isWorking = busy || account.isRefreshing
+
+    if (renameDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!isWorking) renameDialog = false },
+            title = { Text("Rename account") },
+            text = {
+                OutlinedTextField(
+                    value = nickname,
+                    onValueChange = { nickname = it },
+                    singleLine = true,
+                    label = { Text("Account name") },
+                    supportingText = { Text("Leave empty to use the provider's default name.") },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isWorking,
+                    onClick = {
+                        busy = true
+                        actionError = null
+                        scope.launch {
+                            try {
+                                onRename(nickname.trim().takeIf { it.isNotEmpty() })
+                                renameDialog = false
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Throwable) {
+                                actionError = failure.message ?: "Could not rename this account"
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(enabled = !isWorking, onClick = { renameDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
 
     if (removeConfirmation) {
         AlertDialog(
@@ -99,10 +143,23 @@ fun ExternalAccountDetailScreen(
                 TextButton(onClick = onBack) { Text("Back") }
                 TextButton(enabled = !isWorking, onClick = { removeConfirmation = true }) { Text("Remove account") }
             }
-            Text(
-                text = account.account.nickname ?: account.account.label,
-                style = MaterialTheme.typography.headlineSmall,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = account.account.nickname ?: account.account.label,
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    enabled = !isWorking,
+                    onClick = {
+                        nickname = account.account.nickname.orEmpty()
+                        renameDialog = true
+                    },
+                ) { Text("Rename") }
+            }
             Text(providerName, style = MaterialTheme.typography.titleMedium)
             Row(
                 modifier = Modifier.fillMaxWidth(),
