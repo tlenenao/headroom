@@ -236,6 +236,34 @@ class ProviderRuntimeRegistryTest {
     }
 
     @Test
+    fun `complete runtime descriptor matches the operational connector metadata`() {
+        val registry = runtimeRegistry()
+        val runtime = registry[Provider.MuseWeb]
+        val descriptor = assertNotNull(registry.descriptor(Provider.MuseWeb.id))
+
+        assertEquals(runtime.metadata, descriptor.metadata)
+        assertEquals(runtime.metadata.authenticationMethods, descriptor.metadata.authenticationMethods)
+        assertEquals(true, descriptor.availability.isReady)
+    }
+
+    @Test
+    fun `quota-only descriptor retains quota connector metadata`() {
+        val quotas = QuotaFetchers(emptyList())
+        val registry = ProviderRuntimeRegistry(ProviderAuthConnectorRegistry(), quotas)
+        val fetcher = NoOpFetcher(Provider.Claude)
+        quotas.register(fetcher)
+
+        val descriptor = assertNotNull(registry.descriptor(Provider.Claude.id))
+        assertEquals(Provider.Claude.displayName, descriptor.metadata.displayName)
+        assertEquals(Provider.Claude.id, descriptor.metadata.id)
+        assertEquals(
+            setOf(ProviderAuthenticationMethod.BrowserOAuth),
+            descriptor.metadata.authenticationMethods,
+        )
+        assertEquals(false, descriptor.availability.isReady)
+    }
+
+    @Test
     fun `runtime descriptors report auth-only and quota-only installations`() {
         val methods = AuthMethods(http = { error("No network expected") })
         val auth = ProviderAuthConnectorRegistry()

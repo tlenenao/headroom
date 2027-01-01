@@ -102,7 +102,6 @@ public data class ProviderRuntimeDescriptor(
 
 /**
  * Application-level connector registry. It composes the existing auth and quota registries into
- It composes the existing auth and quota registries into
  * one provider-indexed runtime surface while preserving their independent implementations.
  *
  * A runtime connector is published only when both real capabilities exist. This prevents a
