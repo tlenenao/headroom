@@ -68,6 +68,8 @@ class EncryptedExternalCredentialStoreTest {
         // Simulate ciphertext corruption while retaining the independent CAS revision.
         prefs.edit().putString(credentialKey, "not-valid-ciphertext").commit()
         assertNull(store.load(saved.providerId, saved.accountId))
+        assertFalse(store.delete(saved.providerId, saved.accountId, saved.revision + 1L))
+        assertEquals("not-valid-ciphertext", prefs.getString(credentialKey, null))
 
         assertEquals(true, store.delete(saved.providerId, saved.accountId, saved.revision))
         assertFalse(prefs.contains(credentialKey))
