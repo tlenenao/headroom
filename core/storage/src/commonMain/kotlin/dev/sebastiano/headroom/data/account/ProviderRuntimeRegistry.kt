@@ -1,5 +1,6 @@
 package dev.sebastiano.headroom.data.account
 
+import dev.sebastiano.headroom.auth.AuthException
 import dev.sebastiano.headroom.auth.AuthMethod
 import dev.sebastiano.headroom.auth.ExternalProviderAuthConnector
 import dev.sebastiano.headroom.auth.ExternalProviderAuthConnectorRegistry
@@ -20,6 +21,8 @@ import dev.sebastiano.headroom.quota.ProviderQuotaFetcher
 import dev.sebastiano.headroom.quota.ProviderQuotaFetcherRegistry
 import dev.sebastiano.headroom.quota.ProviderQuotaResult
 import dev.sebastiano.headroom.quota.ProviderCredentials
+import dev.sebastiano.headroom.model.QuotaErrorKind
+import kotlinx.coroutines.CancellationException
 
 /**
  * Complete operational connector for one provider. It joins the independently implemented
@@ -100,7 +103,16 @@ public class ExternalProviderRuntimeConnector internal constructor(
 
     /** Validates/refreshes this account before invoking its provider-specific quota reader. */
     public suspend fun fetchQuota(accountId: String): ProviderQuotaResult {
-        val credential = auth.validate(accountId)
+        val credential = try {
+            auth.validate(accountId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: AuthException) {
+            return ProviderQuotaResult.Failure(
+                kind = failure.toQuotaErrorKind(),
+                message = failure.message ?: "External provider authentication failed",
+            )
+        }
         val credentials = ProviderCredentials(
             accessToken = credential.accessToken,
             accountId = accountId,
@@ -553,3 +565,19 @@ private fun ProviderAuthConnector.toConnectorMetadata(): ProviderConnectorMetada
                 }
             },
     )
+
+
+private fun AuthException.toQuotaErrorKind(): QuotaErrorKind =
+    when (this) {
+        is AuthException.Network -> QuotaErrorKind.Network
+        is AuthException.InvalidResponse -> QuotaErrorKind.Parse
+        is AuthException.Rejected -> when {
+            status == 429 -> QuotaErrorKind.RateLimited
+            requiresSignIn -> QuotaErrorKind.Auth
+            else -> QuotaErrorKind.Access
+        }
+        is AuthException.SignInExpired,
+        is AuthException.NotSignedIn,
+        is AuthException.SignInFailed,
+        is AuthException.TimedOut -> QuotaErrorKind.Auth
+    }

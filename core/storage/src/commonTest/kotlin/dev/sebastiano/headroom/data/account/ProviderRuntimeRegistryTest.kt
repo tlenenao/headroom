@@ -504,6 +504,41 @@ class ProviderRuntimeRegistryTest {
         assertEquals("headroom-local-account", (result as ProviderQuotaResult.Success).snapshot.accountId)
     }
 
+    @Test
+    fun `external runtime reports expired credentials as authentication failures`() = runTest {
+        val providerId = ProviderId("mistral-vibe")
+        val store = InMemoryExternalCredentialStore()
+        val auth = ExternalProviderAuthConnector(
+            providerId = providerId,
+            store = store,
+            authenticator = ExternalProviderAuthenticator { accountId ->
+                ExternalStoredCredential(
+                    providerId = providerId,
+                    accountId = accountId,
+                    accessToken = "expired-access-token",
+                    expiresAt = kotlin.time.Instant.fromEpochMilliseconds(0),
+                )
+            },
+        )
+        var quotaFetcherCalled = false
+        val fetcher = object : ProviderQuotaFetcher {
+            override val providerId: ProviderId = providerId
+
+            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult {
+                quotaFetcherCalled = true
+                return ProviderQuotaResult.Failure(QuotaErrorKind.Unknown, "Should not be called")
+            }
+        }
+        val runtime = ExternalProviderRuntimeConnector(auth, fetcher)
+        runtime.signIn("local-account")
+
+        val result = runtime.fetchQuota("local-account")
+
+        assertEquals(false, quotaFetcherCalled)
+        assertEquals(QuotaErrorKind.Auth, (result as ProviderQuotaResult.Failure).kind)
+        assertEquals("The sign-in for account local-account expired", result.message)
+    }
+
     private fun runtimeRegistry(): ProviderRuntimeRegistry =
         ProviderRuntimeRegistry(
             AuthMethods(http = { error("No network expected") })
