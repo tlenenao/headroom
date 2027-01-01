@@ -1,8 +1,10 @@
 package dev.sebastiano.headroom.auth
 
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -28,8 +30,8 @@ public class McpOAuthBrowserSession internal constructor(
 
     /**
      * Waits for the validated loopback callback, returns to Headroom, then exchanges the code.
-     * The app is brought to the foreground before token exchange to avoid Android background
-     * network restrictions.
+     * Android may suspend app networking while the browser is foregrounded. A short bounded retry
+     * therefore bridges the hand-off after the callback page returns to Headroom.
      */
     public suspend fun awaitCredential(): ExternalStoredCredential =
         try {
@@ -41,14 +43,27 @@ public class McpOAuthBrowserSession internal constructor(
                     withContext(ioDispatcher) { callback.respond(CallbackPage.returnToApp(returnUrl)) }
                     bringAppToFront()
                 }
-                authorization.exchange(
-                    code = callback.code,
-                    returnedState = callback.params["state"].orEmpty(),
-                )
+                exchangeAfterBrowserReturn(callback.code, callback.params["state"].orEmpty())
             }
         } finally {
             close()
         }
+
+    private suspend fun exchangeAfterBrowserReturn(
+        code: String,
+        returnedState: String,
+    ): ExternalStoredCredential {
+        var lastNetworkFailure: AuthException.Network? = null
+        repeat(EXCHANGE_RETRIES) { attempt ->
+            if (attempt > 0) delay(EXCHANGE_RETRY_DELAY)
+            try {
+                return authorization.exchange(code, returnedState)
+            } catch (failure: AuthException.Network) {
+                lastNetworkFailure = failure
+            }
+        }
+        throw checkNotNull(lastNetworkFailure)
+    }
 
     override fun close() {
         server.close()
@@ -90,5 +105,10 @@ public class McpOAuthBrowserSession internal constructor(
                 throw failure
             }
         }
+    }
+
+    private companion object {
+        val EXCHANGE_RETRY_DELAY = 2.seconds
+        const val EXCHANGE_RETRIES = 300
     }
 }
