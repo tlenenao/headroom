@@ -105,15 +105,28 @@ public class ProviderAuthConnector(
         require(parentAccountId.isNotBlank()) { "A parent account id is required" }
         val canonicalId = namespace.storageId(parentAccountId)
         val canonical = store.loadForSure(canonicalId)
+        val legacyId = namespace.legacyStorageId(parentAccountId)
         if (canonical != null) {
             requireOwnedCredential(canonical)
             require(canonical.accountId == canonicalId) {
                 "Linked credential is not owned by parent account $parentAccountId"
             }
+            // Canonical data wins. Finish a cleanup interrupted after the canonical save, but
+            // compare the revision so a legacy value replaced concurrently is never deleted.
+            if (legacyId != null) {
+                val legacy = store.loadForSure(legacyId)
+                if (legacy != null) {
+                    requireOwnedCredential(legacy)
+                    require(legacy.accountId == legacyId) {
+                        "Legacy linked credential is not owned by parent account $parentAccountId"
+                    }
+                    store.delete(legacyId, legacy.revision)
+                }
+            }
             return canonical
         }
 
-        val legacyId = namespace.legacyStorageId(parentAccountId) ?: return null
+        legacyId ?: return null
         val legacy = store.loadForSure(legacyId) ?: return null
         requireOwnedCredential(legacy)
         require(legacy.accountId == legacyId) {
