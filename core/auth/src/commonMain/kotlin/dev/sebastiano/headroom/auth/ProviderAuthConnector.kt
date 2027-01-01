@@ -97,6 +97,43 @@ public class ProviderAuthConnector(
         store.delete(accountId)
     }
 
+    /** Restores a linked credential by namespace, falling back to its historical storage id. */
+    public suspend fun restoreLinked(
+        parentAccountId: String,
+        namespace: LinkedCredentialNamespace,
+    ): StoredCredential? {
+        require(parentAccountId.isNotBlank()) { "A parent account id is required" }
+        val credential =
+            store.loadForSure(namespace.storageId(parentAccountId))
+                ?: namespace.legacyStorageId(parentAccountId)?.let { store.loadForSure(it) }
+        return credential?.also(::requireOwnedCredential)
+    }
+
+    /** Validates and refreshes one linked credential without touching its parent or siblings. */
+    public suspend fun validateLinked(
+        parentAccountId: String,
+        namespace: LinkedCredentialNamespace,
+    ): StoredCredential {
+        val credential = restoreLinked(parentAccountId, namespace)
+            ?: throw AuthException.NotSignedIn(namespace.storageId(parentAccountId))
+        val id = credential.accountId
+        return credentials.validCredential(id).also(::requireOwnedCredential)
+    }
+
+    /** Deletes only the selected linked credential, including its legacy alias if present. */
+    public suspend fun removeLinked(
+        parentAccountId: String,
+        namespace: LinkedCredentialNamespace,
+    ) {
+        require(parentAccountId.isNotBlank()) { "A parent account id is required" }
+        val canonicalId = namespace.storageId(parentAccountId)
+        val legacyId = namespace.legacyStorageId(parentAccountId)
+        store.load(canonicalId)?.also(::requireOwnedCredential)
+        if (legacyId != null) store.load(legacyId)?.also(::requireOwnedCredential)
+        store.delete(canonicalId)
+        if (legacyId != null) store.delete(legacyId)
+    }
+
     private fun requireOwnedCredential(credential: StoredCredential) {
         require(credential.provider == provider) { "Account id belongs to a different provider" }
     }

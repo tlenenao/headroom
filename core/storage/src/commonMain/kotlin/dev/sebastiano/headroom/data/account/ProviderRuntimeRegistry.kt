@@ -4,6 +4,7 @@ import dev.sebastiano.headroom.auth.AuthMethod
 import dev.sebastiano.headroom.auth.ProviderAuthConnector
 import dev.sebastiano.headroom.auth.StoredCredential
 import dev.sebastiano.headroom.auth.TokenSet
+import dev.sebastiano.headroom.auth.LinkedCredentialNamespace
 import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.model.Provider
 import dev.sebastiano.headroom.quota.ProviderConnectorMetadata
@@ -41,6 +42,24 @@ public class ProviderRuntimeConnector internal constructor(
 
     /** Explicitly refreshes this account's credential when expired. */
     public suspend fun refresh(accountId: String): StoredCredential = auth.refresh(accountId)
+
+    /** Restores one linked credential, including fallback to its legacy storage identity. */
+    public suspend fun restoreLinked(
+        parentAccountId: String,
+        namespace: LinkedCredentialNamespace,
+    ): StoredCredential? = auth.restoreLinked(parentAccountId, namespace)
+
+    /** Validates/refreshes a linked credential independently of the parent credential. */
+    public suspend fun validateLinked(
+        parentAccountId: String,
+        namespace: LinkedCredentialNamespace,
+    ): StoredCredential = auth.validateLinked(parentAccountId, namespace)
+
+    /** Removes one linked credential without removing its parent or sibling credentials. */
+    public suspend fun removeLinked(
+        parentAccountId: String,
+        namespace: LinkedCredentialNamespace,
+    ) = auth.removeLinked(parentAccountId, namespace)
 
     /** Removes only this account's local credential; provider-side revocation is not implied. */
     public suspend fun removeAccount(accountId: String) = auth.removeAccount(accountId)

@@ -139,3 +139,20 @@ suppression ciblée et suppression groupée avec le compte parent.
 
 **Prochaine tâche :** API runtime générique de cycle de vie des credentials liés, puis
 suppression indépendante et couverture des conflits de révision.
+
+
+### Cycle de vie runtime des credentials liés
+
+- `ProviderAuthConnector` expose désormais `restoreLinked`, `validateLinked` et
+  `removeLinked`, avec résolution canonical puis fallback legacy et validation stricte du provider.
+- `ProviderRuntimeConnector` relaie ces capacités sans coupler le runtime à un namespace particulier.
+- La suppression indépendante ne touche ni le credential parent ni les credentials liés d'autres
+  comptes ; les alias historiques sont également supprimés.
+- Test ajouté couvrant restauration, validation, suppression indépendante et isolation d'un compte
+  frère. Tests non exécutés.
+- Limite : la migration legacy vers canonical est déclenchée par le prochain sign-in générique ;
+  une lecture/restauration seule n'effectue pas encore de réécriture opportuniste.
+
+**Prochaine tâche :** raccorder les consommateurs de ZCode/Cursor au runtime générique
+(`restoreLinked`/`validateLinked`), puis rendre les politiques de suppression parent/enfant
+explicites et couvrir les conflits CAS et les erreurs de stockage.

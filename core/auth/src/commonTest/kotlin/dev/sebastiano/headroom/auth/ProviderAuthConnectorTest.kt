@@ -70,6 +70,37 @@ class ProviderAuthConnectorTest {
     }
 
     @Test
+    fun `linked credential lifecycle is isolated from parent and sibling accounts`() = runTest {
+        val store = InMemoryTokenStore()
+        val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), store)
+        val namespace = LinkedCredentialNamespace("browser-session") { "$it#legacy-browser" }
+        val parent = TokenSet(
+            Provider.MuseWeb, CredentialKind.WebSession, "parent-cookie", null, null,
+        )
+        val linked = parent.copy(accessToken = "linked-cookie")
+        connector.persist("parent-a", parent)
+        connector.persist(namespace.storageId("parent-a"), linked)
+        connector.persist(namespace.storageId("parent-b"), linked.copy(accessToken = "sibling-cookie"))
+
+        assertEquals(
+            "linked-cookie",
+            connector.restoreLinked("parent-a", namespace)?.accessToken,
+        )
+        assertEquals(
+            "linked-cookie",
+            connector.validateLinked("parent-a", namespace).accessToken,
+        )
+        connector.removeLinked("parent-a", namespace)
+
+        assertEquals("parent-cookie", connector.restore("parent-a")?.accessToken)
+        assertNull(connector.restoreLinked("parent-a", namespace))
+        assertEquals(
+            "sibling-cookie",
+            connector.restoreLinked("parent-b", namespace)?.accessToken,
+        )
+    }
+
+    @Test
     fun `auth methods creates a complete registry for all real providers`() {
         val registry =
             AuthMethods(http = { error("no network in this test") })
