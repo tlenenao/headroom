@@ -25,19 +25,37 @@ public class ExternalAccountManager(
 ) {
     // Serialize account creation and permanent deletion so a late sign-in cannot resurrect a
     // credential or catalogue row after the user has removed that account.
+    private data class AccountLifecycleKey(val providerId: ProviderId, val accountId: String)
+
+    private class AccountLifecycleLock(
+        val mutex: Mutex = Mutex(),
+        var users: Int = 0,
+    )
+
     private val lifecycleMutex = Mutex()
-    private val accountLifecycleLocks = mutableMapOf<String, Mutex>()
+    private val accountLifecycleLocks = mutableMapOf<AccountLifecycleKey, AccountLifecycleLock>()
 
     private suspend fun <T> withAccountLifecycleLock(
         providerId: ProviderId,
         accountId: String,
         operation: suspend () -> T,
     ): T {
-        val key = "${providerId.value}:$accountId"
-        val accountLock = lifecycleMutex.withLock {
-            accountLifecycleLocks.getOrPut(key) { Mutex() }
+        val key = AccountLifecycleKey(providerId, accountId)
+        // Count holders and queued callers so an entry is only discarded once nobody can still
+        // acquire its Mutex. This bounds memory use as accounts are added and removed over time.
+        val entry = lifecycleMutex.withLock {
+            accountLifecycleLocks.getOrPut(key) { AccountLifecycleLock() }.also { it.users++ }
         }
-        return accountLock.withLock { operation() }
+        return try {
+            entry.mutex.withLock { operation() }
+        } finally {
+            lifecycleMutex.withLock {
+                entry.users--
+                if (entry.users == 0 && accountLifecycleLocks[key] === entry) {
+                    accountLifecycleLocks.remove(key)
+                }
+            }
+        }
     }
 
     /** Signs in, then publishes the account in the persistent account catalogue. */
