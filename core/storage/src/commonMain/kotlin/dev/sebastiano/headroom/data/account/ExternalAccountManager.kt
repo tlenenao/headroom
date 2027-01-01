@@ -48,10 +48,12 @@ public class ExternalAccountManager(
         return try {
             entry.mutex.withLock { operation() }
         } finally {
-            lifecycleMutex.withLock {
-                entry.users--
-                if (entry.users == 0 && providerLifecycleLocks[providerId] === entry) {
-                    providerLifecycleLocks.remove(providerId)
+            withContext(NonCancellable) {
+                lifecycleMutex.withLock {
+                    entry.users--
+                    if (entry.users == 0 && providerLifecycleLocks[providerId] === entry) {
+                        providerLifecycleLocks.remove(providerId)
+                    }
                 }
             }
         }
@@ -71,10 +73,12 @@ public class ExternalAccountManager(
         return try {
             entry.mutex.withLock { operation() }
         } finally {
-            lifecycleMutex.withLock {
-                entry.users--
-                if (entry.users == 0 && accountLifecycleLocks[key] === entry) {
-                    accountLifecycleLocks.remove(key)
+            withContext(NonCancellable) {
+                lifecycleMutex.withLock {
+                    entry.users--
+                    if (entry.users == 0 && accountLifecycleLocks[key] === entry) {
+                        accountLifecycleLocks.remove(key)
+                    }
                 }
             }
         }
