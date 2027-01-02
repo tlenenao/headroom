@@ -130,6 +130,7 @@
     <string name="stale_banner_action_api_key">Replace API key</string>
     <string name="api_key_console_opencode">the OpenCode Console</string>
     <string name="api_key_console_zai">the Z.AI console</string>
+    <string name="api_key_console_mistral">the Mistral console</string>
     <!-- A stale window whose reset time has passed: its numbers are from before the reset. -->
     <string name="stale_window_reset">Has reset</string>
     <string name="stale_window_reset_long">Has reset since the last update</string>

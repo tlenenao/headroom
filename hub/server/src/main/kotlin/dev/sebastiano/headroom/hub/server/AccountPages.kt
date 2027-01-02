@@ -188,7 +188,8 @@ private fun howToSignIn(provider: Provider): String =
         Provider.ZAi,
         Provider.OpenCodeGo,
         Provider.DeepSeek,
-        Provider.Manus -> "Paste an API key"
+        Provider.Manus,
+        Provider.MistralVibe -> "Paste an API key"
         Provider.Copilot,
         Provider.Grok,
         Provider.Kimi,

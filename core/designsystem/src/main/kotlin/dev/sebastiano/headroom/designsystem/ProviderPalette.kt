@@ -38,6 +38,7 @@ object ProviderPalette {
             Provider.MuseWeb -> 205f
             Provider.DeepSeek -> 255f
             Provider.Manus -> 20f
+            Provider.MistralVibe -> 70f
         }
 
     fun colors(provider: Provider, primary: Color, dark: Boolean): ProviderColors {

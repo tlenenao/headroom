@@ -28,6 +28,7 @@ internal val Provider.style: ProviderStyle
             Provider.MuseWeb -> ProviderStyle("Muse", HUE_MUSE_WEB, PolarShape.Cookie6)
             Provider.DeepSeek -> ProviderStyle("DeepSeek", HUE_DEEPSEEK, PolarShape.SoftBurst)
             Provider.Manus -> ProviderStyle("Manus", HUE_MANUS, PolarShape.Cookie4)
+            Provider.MistralVibe -> ProviderStyle("Mistral", HUE_MISTRAL, PolarShape.Cookie9)
         }
 
 private const val HUE_CLAUDE = 45f
@@ -42,3 +43,4 @@ private const val HUE_MUSE = 215f
 private const val HUE_MUSE_WEB = 205f
 private const val HUE_DEEPSEEK = 255f
 private const val HUE_MANUS = 20f
+private const val HUE_MISTRAL = 70f
