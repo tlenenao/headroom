@@ -10,7 +10,10 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 
-private val MUSE_COOKIE = Regex("""(?:__Secure-|__Host-)?[A-Za-z0-9_=-]+=[^ ;,]+(?:; ?(?:__Secure-|__Host-)?[A-Za-z0-9_=-]+=[^ ;,]+)*""")
+private val MUSE_COOKIE =
+    Regex(
+        """(?:__Secure-|__Host-)?[A-Za-z0-9_=-]+=[^ ;,]+(?:; ?(?:__Secure-|__Host-)?[A-Za-z0-9_=-]+=[^ ;,]+)*""",
+    )
 
 /** How the user signs in to one provider, ready to use. */
 public sealed interface AuthMethod {
@@ -170,8 +173,8 @@ public class AuthMethods(
     }
 
     /**
-     * Builds the operational authentication registry for every provider in the application.
-     * Each connector shares this instance's real sign-in flows and the supplied encrypted store.
+     * Builds the operational authentication registry for every provider in the application. Each
+     * connector shares this instance's real sign-in flows and the supplied encrypted store.
      */
     public fun connectorRegistry(
         store: TokenStore,

@@ -56,10 +56,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import dev.sebastiano.headroom.model.ExternalAccountState
-import dev.sebastiano.headroom.model.UsagePoint
-import dev.sebastiano.headroom.ui.detail.ExternalAccountDetailScreen
-import kotlinx.coroutines.flow.Flow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,9 +73,12 @@ import dev.sebastiano.headroom.R
 import dev.sebastiano.headroom.designsystem.HeadroomIcons
 import dev.sebastiano.headroom.designsystem.HeadroomMotion
 import dev.sebastiano.headroom.designsystem.animationsEnabled
+import dev.sebastiano.headroom.model.ExternalAccountState
 import dev.sebastiano.headroom.model.OverviewSort
 import dev.sebastiano.headroom.ui.components.CursorConnect
 import dev.sebastiano.headroom.ui.detail.DetailScreen
+import dev.sebastiano.headroom.ui.detail.ExternalAccountActions
+import dev.sebastiano.headroom.ui.detail.ExternalAccountDetailScreen
 import dev.sebastiano.headroom.ui.home.DetailUiState
 import dev.sebastiano.headroom.ui.home.HomeUiState
 import dev.sebastiano.headroom.ui.overview.HubBanners
@@ -111,12 +110,6 @@ internal fun HomeScaffold(
     detail: DetailUiState?,
     formatter: ResetFormatter,
     onRefresh: () -> Unit,
-    onRefreshExternalAccount: suspend (String) -> Unit = {},
-    onRemoveExternalAccount: suspend (String) -> Unit = {},
-    onReconnectExternalAccount: suspend (String) -> Unit = {},
-    onSetExternalAccountEnabled: suspend (String, Boolean) -> Unit = { _, _ -> },
-    onRenameExternalAccount: suspend (String, String?) -> Unit = { _, _ -> },
-    externalQuotaHistory: (String, String) -> Flow<List<UsagePoint>> = { _, _ -> kotlinx.coroutines.flow.flowOf(emptyList()) },
     onSelectAccount: (String) -> Unit,
     onAlertChange: (String, String, Boolean) -> Unit,
     onChartWindowChange: (String) -> Unit,
@@ -126,6 +119,7 @@ internal fun HomeScaffold(
     /** The Stats tab, given the space to leave at the bottom for the floating toolbar. */
     stats: @Composable (bottomPadding: androidx.compose.ui.unit.Dp) -> Unit,
     modifier: Modifier = Modifier,
+    external: ExternalAccountActions = ExternalAccountActions(),
     openAccountRequest: OpenAccountRequest? = null,
     onConsumeOpenAccount: () -> Unit = {},
     settingsReveal: PageReveal? = null,
@@ -195,12 +189,7 @@ internal fun HomeScaffold(
                             detail = detail,
                             details = details,
                             onRefresh = onRefresh,
-                            onRefreshExternalAccount = onRefreshExternalAccount,
-                            onRemoveExternalAccount = onRemoveExternalAccount,
-                            onReconnectExternalAccount = onReconnectExternalAccount,
-                            onSetExternalAccountEnabled = onSetExternalAccountEnabled,
-        onRenameExternalAccount = onRenameExternalAccount,
-                            externalQuotaHistory = externalQuotaHistory,
+                            external = external,
                             onSelectAccount = onSelectAccount,
                             onSortChange = onSortChange,
                             onAllResets = { selectTab(HomeTab.Resets) },
@@ -331,11 +320,7 @@ private fun OverviewPanes(
     detail: DetailUiState?,
     details: DetailActions,
     onRefresh: () -> Unit,
-    onRefreshExternalAccount: suspend (String) -> Unit,
-    onRemoveExternalAccount: suspend (String) -> Unit,
-    onReconnectExternalAccount: suspend (String) -> Unit,
-    onSetExternalAccountEnabled: suspend (String, Boolean) -> Unit,
-    externalQuotaHistory: (String, String) -> Flow<List<UsagePoint>>,
+    external: ExternalAccountActions,
     onSelectAccount: (String) -> Unit,
     onSortChange: (OverviewSort) -> Unit,
     onAllResets: () -> Unit,
@@ -356,23 +341,18 @@ private fun OverviewPanes(
     }
     // Outlives the cards, which leave while the detail is full screen: see SeenValues.
     val seen = remember { SeenValues() }
+    val selectedExternal =
+        home.externalAccounts.firstOrNull { it.account.id == selectedExternalAccountId }
     ListDetailPanes(
         navigator = navigator,
         width = width,
         detail = detail,
         details = details,
-        externalAccount = home.externalAccounts.firstOrNull { it.account.id == selectedExternalAccountId },
-        externalProviderName = selectedExternalAccountId?.let { id ->
-            home.externalAccounts.firstOrNull { it.account.id == id }?.account?.providerId?.value?.let(home.externalProviderNames::get)
-        },
-        onRefreshExternalAccount = onRefreshExternalAccount,
-        onRemoveExternalAccount = onRemoveExternalAccount,
-        onReconnectExternalAccount = onReconnectExternalAccount,
-        onSetExternalAccountEnabled = onSetExternalAccountEnabled,
-        externalQuotaHistory = externalQuotaHistory,
-    ) {
-        shared,
-        twoPanes ->
+        externalAccount = selectedExternal,
+        externalProviderName =
+            selectedExternal?.let { home.externalProviderNames[it.account.providerId.value] },
+        external = external,
+    ) { shared, twoPanes ->
         OverviewScreen(
             state = home,
             formatter = details.formatter,
@@ -384,7 +364,9 @@ private fun OverviewPanes(
             },
             onOpenExternalAccount = { id ->
                 selectedExternalAccountId = id
-                scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, "external:$id") }
+                scope.launch {
+                    navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, "external:$id")
+                }
             },
             onNextResetAlertChange = { enabled ->
                 home.nextReset?.let { details.onAlertChange(it.accountId, it.windowId, enabled) }
@@ -498,12 +480,7 @@ private fun ListDetailPanes(
     details: DetailActions,
     externalAccount: ExternalAccountState? = null,
     externalProviderName: String? = null,
-    onRefreshExternalAccount: suspend (String) -> Unit = {},
-    onRemoveExternalAccount: suspend (String) -> Unit = {},
-    onReconnectExternalAccount: suspend (String) -> Unit = {},
-    onSetExternalAccountEnabled: suspend (String, Boolean) -> Unit = { _, _ -> },
-    onRenameExternalAccount: suspend (String, String?) -> Unit = { _, _ -> },
-    externalQuotaHistory: (String, String) -> Flow<List<UsagePoint>> = { _, _ -> kotlinx.coroutines.flow.flowOf(emptyList()) },
+    external: ExternalAccountActions = ExternalAccountActions(),
     detailOrigin: String = "",
     list: @Composable (shared: SharedElements?, twoPanes: Boolean) -> Unit,
 ) {
@@ -552,17 +529,11 @@ private fun ListDetailPanes(
                     if (externalAccount != null) {
                         ExternalAccountDetailScreen(
                             account = externalAccount,
-                            providerName = externalProviderName ?: externalAccount.account.providerId.value,
-                            history = externalQuotaHistory,
+                            providerName =
+                                externalProviderName ?: externalAccount.account.providerId.value,
+                            actions = external,
                             onBack = { scope.launch { navigator.navigateBack() } },
-                            onRefresh = { onRefreshExternalAccount(externalAccount.account.id) },
-                            onRemove = { onRemoveExternalAccount(externalAccount.account.id) },
-                            onReconnect = { onReconnectExternalAccount(externalAccount.account.id) },
-                            onSetEnabled = { enabled ->
-                                onSetExternalAccountEnabled(externalAccount.account.id, enabled)
-                            },
-                            onRename = { nickname -> onRenameExternalAccount(externalAccount.account.id, nickname) },
-                            onRemoved = { scope.launch { navigator.navigateBack() } },
+                            onRemoveFinish = { scope.launch { navigator.navigateBack() } },
                             modifier = Modifier.background(MaterialTheme.colorScheme.surface),
                         )
                         return@AnimatedPane

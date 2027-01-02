@@ -19,7 +19,11 @@ It works with **Claude, ChatGPT Codex, GitHub Copilot, Grok, Z.AI, Kimi Code, Op
 > Headroom is for personal use and has no affiliation with these providers.
 > It reads your usage from endpoints that the providers do not document. A provider can change or block them at any time, and its terms may not allow this access.
 
-## Provider distinction: Muse and Muse Code\n\nHeadroom's existing Meta connector is for **Muse Code**, the terminal-based coding agent offered through Meta Model API. It authenticates through the Muse Code device sign-in and reads the `/muse-code/key` endpoint. It does **not** read usage or credits from the separate consumer **Muse** Android application (`muse.ai`). These are different products with separate subscriptions and usage allowances. Do not add a Muse Code account expecting it to show consumer Muse credits. Consumer Muse support is not implemented in this fork yet; it will only be marked supported after its own consumer-app authentication and usage source are independently verified.\n\n## What you can do
+## Provider distinction: Muse and Muse Code
+
+Headroom's existing Meta connector is for **Muse Code**, the terminal-based coding agent offered through Meta Model API. It authenticates through the Muse Code device sign-in and reads the `/muse-code/key` endpoint. It does **not** read usage or credits from the separate consumer **Muse** Android application (`muse.ai`). These are different products with separate subscriptions and usage allowances. Do not add a Muse Code account expecting it to show consumer Muse credits. Consumer Muse support is not implemented in this fork yet; it will only be marked supported after its own consumer-app authentication and usage source are independently verified.
+
+## What you can do
 
 - **See every limit in one place.** Session, weekly and monthly limits appear side by side for all your accounts.
 - **Know if you are going too fast.** A mark on each bar shows where even usage would be. Headroom estimates when you will run out.

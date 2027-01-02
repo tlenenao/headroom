@@ -13,7 +13,8 @@ import kotlin.time.Clock
  * Pass [ExternalCredentialProvider] when providers have refresh integrations; the compatibility
  * constructor accepts a store directly and rejects expired credentials without attempting refresh.
  */
-public class StoredExternalCredentialsResolver private constructor(
+public class StoredExternalCredentialsResolver
+private constructor(
     private val store: ExternalCredentialStore?,
     private val credentialProvider: ExternalCredentialProvider?,
     private val clock: Clock,
@@ -31,11 +32,12 @@ public class StoredExternalCredentialsResolver private constructor(
         providerId: ProviderId,
         accountId: String,
     ): ProviderCredentials? {
-        val credential = if (credentialProvider != null) {
-            credentialProvider.validCredential(providerId, accountId)
-        } else {
-            store?.load(providerId, accountId) ?: return null
-        }
+        val credential =
+            if (credentialProvider != null) {
+                credentialProvider.validCredential(providerId, accountId)
+            } else {
+                store?.load(providerId, accountId) ?: return null
+            }
         if (credential.providerId != providerId || credential.accountId != accountId) return null
         if (credential.isExpired(clock.now())) return null
         return ProviderCredentials(

@@ -15,12 +15,12 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -40,7 +40,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.clickable
 import dev.sebastiano.headroom.R
 import dev.sebastiano.headroom.designsystem.HeadroomMotion
 import dev.sebastiano.headroom.designsystem.animationsEnabled
@@ -75,13 +74,13 @@ fun OverviewScreen(
     formatter: ResetFormatter,
     onRefresh: () -> Unit,
     onOpenAccount: (String) -> Unit,
-    onOpenExternalAccount: (String) -> Unit = {},
     onNextResetAlertChange: (Boolean) -> Unit,
     onAllResets: () -> Unit,
     onOpenAccounts: () -> Unit,
     onOpenSettings: () -> Unit,
     onSortChange: (OverviewSort) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenExternalAccount: (String) -> Unit = {},
     columns: Int = 1,
     selectedAccountId: String? = null,
     bottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
@@ -144,19 +143,12 @@ fun OverviewScreen(
                     fullWidth("demo") { DemoBanner(onAddAccount = onOpenAccounts) }
                 }
                 hubBanners(hub)
-                state.nextReset?.let { next ->
-                    fullWidth("next") {
-                        NextResetCard(
-                            next = next,
-                            now = state.now,
-                            formatter = formatter,
-                            onAlertChange = onNextResetAlertChange,
-                            onAllResets = onAllResets,
-                            modifier = Modifier.delightAnchor(NEXT_RESET_ANCHOR),
-                        )
-                    }
-                }
-                if (state.accounts.isEmpty() && state.externalAccounts.isEmpty() && hub.unknown.isEmpty()) {
+                nextResetItem(state, formatter, onNextResetAlertChange, onAllResets)
+                if (
+                    state.accounts.isEmpty() &&
+                        state.externalAccounts.isEmpty() &&
+                        hub.unknown.isEmpty()
+                ) {
                     fullWidth("empty") { NoAccounts() }
                 } else {
                     fullWidth("section") { SectionHeader(state, onSortChange) }
@@ -190,58 +182,28 @@ fun OverviewScreen(
                         }
                     }
                 }
-                if (state.externalAccounts.isNotEmpty()) {
-                    fullWidth("external-providers-section") {
-                        SectionLabel("Connected external providers")
-                    }
-                    itemsIndexed(state.externalAccounts, key = { _, external -> "external-${external.account.id}" }) { _, external ->
-                        val displayName = state.externalProviderNames[external.account.providerId.value]
-                            ?: external.account.providerId.value
-                        Surface(
-                            modifier = Modifier.fillMaxWidth().clickable { onOpenExternalAccount(external.account.id) }.testTag("external-account-${external.account.id}"),
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                        ) {
-                            androidx.compose.foundation.layout.Column(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = external.account.nickname ?: external.account.label,
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                                Text(
-                                    text = displayName + (external.snapshot?.planLabel?.let { " · $it" } ?: ""),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                external.snapshot?.windows?.forEach { window ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text(window.label, style = MaterialTheme.typography.bodySmall)
-                                        Text(
-                                            text = "${window.usedPercent.toInt()}% used",
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
-                                    }
-                                }
-                                if (external.isRefreshing) {
-                                Text("Refreshing quota…", style = MaterialTheme.typography.bodySmall)
-                            }
-                            external.lastError?.let { error ->
-                                    Text(
-                                        text = "Quota refresh: ${error.name.lowercase()}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                externalAccountCards(state, onOpenExternalAccount)
             }
         }
+    }
+}
+
+private fun LazyGridScope.nextResetItem(
+    state: HomeUiState,
+    formatter: ResetFormatter,
+    onAlertChange: (Boolean) -> Unit,
+    onAllResets: () -> Unit,
+) {
+    val next = state.nextReset ?: return
+    fullWidth("next") {
+        NextResetCard(
+            next = next,
+            now = state.now,
+            formatter = formatter,
+            onAlertChange = onAlertChange,
+            onAllResets = onAllResets,
+            modifier = Modifier.delightAnchor(NEXT_RESET_ANCHOR),
+        )
     }
 }
 
@@ -277,7 +239,7 @@ private fun SectionHeader(state: HomeUiState, onSortChange: (OverviewSort) -> Un
     }
 }
 
-internal fun androidx.compose.foundation.lazy.grid.LazyGridScope.fullWidth(
+internal fun LazyGridScope.fullWidth(
     key: String,
     content: @Composable () -> Unit,
 ) {

@@ -2,6 +2,7 @@ package dev.sebastiano.headroom.quota
 
 import dev.sebastiano.headroom.model.Provider
 import dev.sebastiano.headroom.model.ProviderId
+import dev.sebastiano.headroom.model.providerId
 
 /** Authentication mechanism actually implemented by a connector. */
 public enum class ProviderAuthenticationMethod {
@@ -44,7 +45,9 @@ public interface ProviderConnector {
     public val quotaFetcher: QuotaFetcher
 }
 
-/** Dynamic registry. Connectors can be installed independently and duplicate identities fail fast. */
+/**
+ * Dynamic registry. Connectors can be installed independently and duplicate identities fail fast.
+ */
 public class ProviderConnectorRegistry(connectors: List<ProviderConnector> = emptyList()) {
     private val byId = linkedMapOf<ProviderId, ProviderConnector>()
     private val byProvider = linkedMapOf<Provider, ProviderConnector>()
@@ -84,8 +87,7 @@ public class ProviderConnectorRegistry(connectors: List<ProviderConnector> = emp
     public operator fun get(provider: Provider): ProviderConnector =
         byProvider[provider] ?: throw NoSuchElementException("No connector for ${provider.id}")
 
-    public fun getById(id: String): ProviderConnector? =
-        ProviderId.parseOrNull(id)?.let(::getById)
+    public fun getById(id: String): ProviderConnector? = ProviderId.parseOrNull(id)?.let(::getById)
 
     /** Typed lookup avoids reparsing an already validated provider identity. */
     public fun getById(id: ProviderId): ProviderConnector? = byId[id]
@@ -110,12 +112,15 @@ internal class QuotaProviderConnector(
 
 private fun Provider.authenticationMethods(): Set<ProviderAuthenticationMethod> =
     when (this) {
-        Provider.Claude, Provider.Codex, Provider.Grok, Provider.JetBrains ->
-            setOf(ProviderAuthenticationMethod.BrowserOAuth)
-        Provider.Copilot, Provider.Kimi, Provider.Muse ->
-            setOf(ProviderAuthenticationMethod.DeviceCode)
-        Provider.ZAi, Provider.OpenCodeGo ->
-            setOf(ProviderAuthenticationMethod.ApiKey)
+        Provider.Claude,
+        Provider.Codex,
+        Provider.Grok,
+        Provider.JetBrains -> setOf(ProviderAuthenticationMethod.BrowserOAuth)
+        Provider.Copilot,
+        Provider.Kimi,
+        Provider.Muse -> setOf(ProviderAuthenticationMethod.DeviceCode)
+        Provider.ZAi,
+        Provider.OpenCodeGo -> setOf(ProviderAuthenticationMethod.ApiKey)
         Provider.MuseWeb ->
             setOf(
                 ProviderAuthenticationMethod.WebSession,

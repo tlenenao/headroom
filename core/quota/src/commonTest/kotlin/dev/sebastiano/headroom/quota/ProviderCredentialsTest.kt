@@ -16,9 +16,24 @@ class ProviderCredentialsTest {
 
     @Test
     fun `provider account identity participates in credential equality`() {
-        val local = ProviderCredentials("access", accountId = "local-account", providerAccountId = "remote-account")
-        val same = ProviderCredentials("access", accountId = "local-account", providerAccountId = "remote-account")
-        val otherProviderIdentity = ProviderCredentials("access", accountId = "local-account", providerAccountId = "other-remote-account")
+        val local =
+            ProviderCredentials(
+                "access",
+                accountId = "local-account",
+                providerAccountId = "remote-account",
+            )
+        val same =
+            ProviderCredentials(
+                "access",
+                accountId = "local-account",
+                providerAccountId = "remote-account",
+            )
+        val otherProviderIdentity =
+            ProviderCredentials(
+                "access",
+                accountId = "local-account",
+                providerAccountId = "other-remote-account",
+            )
 
         assertEquals(local, same)
         assertEquals(local.hashCode(), same.hashCode())

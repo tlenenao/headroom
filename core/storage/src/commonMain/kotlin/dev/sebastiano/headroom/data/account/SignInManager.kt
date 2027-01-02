@@ -2,9 +2,9 @@ package dev.sebastiano.headroom.data.account
 
 import dev.sebastiano.headroom.auth.AuthException
 import dev.sebastiano.headroom.auth.CredentialKind
-import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.CursorCredential
 import dev.sebastiano.headroom.auth.LinkedCredentialNamespace
+import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.StoredCredential
 import dev.sebastiano.headroom.auth.TokenSet
 import dev.sebastiano.headroom.auth.TokenStore
@@ -60,16 +60,16 @@ public class SignInManager(
     private val onAllSignedOut: suspend () -> Unit = {},
     private val authConnectors: ProviderAuthConnectorRegistry? = null,
     private val runtimeConnectors: ProviderRuntimeRegistry? = null,
-    private val newAccountId: () -> String = { Uuid.random().toString() },
-    /** Registered linked-credential namespaces, including legacy ids used for safe migration. */
+    /** Registered linked-credential namespaces. */
     private val linkedCredentialNamespaces: List<LinkedCredentialNamespace> =
-        listOf(
-            LinkedCredentialNamespace("zcode", ZCodeCredential::idFor),
-            LinkedCredentialNamespace("cursor", CursorCredential::idFor),
-        ),
+        listOf(ZCodeCredential.namespace, CursorCredential.namespace),
+    private val newAccountId: () -> String = { Uuid.random().toString() },
 ) {
     init {
-        require(linkedCredentialNamespaces.map { it.id }.distinct().size == linkedCredentialNamespaces.size) {
+        require(
+            linkedCredentialNamespaces.map { it.id }.distinct().size ==
+                linkedCredentialNamespaces.size,
+        ) {
             "Linked credential namespace ids must be unique"
         }
     }
@@ -77,11 +77,14 @@ public class SignInManager(
     /** Serializes linked sign-ins against parent deletion. */
     private val secondaryLock = Mutex()
 
-    public suspend fun complete(tokens: TokenSet): Account =
-        secondaryLock.withLock { completeLocked(tokens) }
+    public suspend fun complete(tokens: TokenSet): Account = secondaryLock.withLock {
+        completeLocked(tokens)
+    }
 
-    /** Must be called while [secondaryLock] is held, so sign-out cannot split credential creation
-     * from parent creation and leave an orphaned credential. */
+    /**
+     * Must be called while [secondaryLock] is held, so sign-out cannot split credential creation
+     * from parent creation and leave an orphaned credential.
+     */
     private suspend fun completeLocked(tokens: TokenSet): Account {
         val validated = validateApiKey(tokens)
         val account =
@@ -91,12 +94,14 @@ public class SignInManager(
         }
         try {
             accounts.addAccount(account)
-        } catch (failure: Throwable) {
+        } catch (
+            // Rolls the credential back whatever failed, then rethrows.
+            @Suppress("TooGenericExceptionCaught") failure: Throwable,) {
             // The credential is written first because the repository has no cross-store
             // transaction. Roll it back if the parent cannot be created.
             try {
                 store.delete(account.id)
-            } catch (cleanupFailure: Throwable) {
+            } catch (@Suppress("TooGenericExceptionCaught") cleanupFailure: Throwable) {
                 failure.addSuppressed(cleanupFailure)
             }
             throw failure
@@ -118,7 +123,9 @@ public class SignInManager(
      * @throws IOException when the token store keeps refusing the save.
      */
     public suspend fun reauthenticate(accountId: String, tokens: TokenSet): Account =
-        secondaryLock.withLock { reauthenticateLocked(accountId, tokens) }
+        secondaryLock.withLock {
+            reauthenticateLocked(accountId, tokens)
+        }
 
     /** Must share the lifecycle lock with sign-out and linked-credential writes. */
     private suspend fun reauthenticateLocked(accountId: String, tokens: TokenSet): Account {
@@ -219,11 +226,11 @@ public class SignInManager(
     }
 
     /** Compatibility entry point; new integrations should use [signInToLinkedCredential]. */
-    public suspend fun signInToZCode(accountId: String, tokens: TokenSet) =
+    public suspend fun signInToZCode(accountId: String, tokens: TokenSet): Unit =
         signInToLinkedCredential(accountId, "zcode", tokens)
 
     /** Compatibility entry point; new integrations should use [signInToLinkedCredential]. */
-    public suspend fun signInToCursor(accountId: String, tokens: TokenSet) =
+    public suspend fun signInToCursor(accountId: String, tokens: TokenSet): Unit =
         signInToLinkedCredential(accountId, "cursor", tokens)
 
     /** Saves a linked credential; false when the parent account is gone. */
@@ -244,7 +251,7 @@ public class SignInManager(
             // Let the provider auth connector own canonical/legacy lookup and migration.
             // This keeps linked-credential identity rules in one place for every provider.
             val current = restoreLinkedCredential(account.provider, accountId, namespace)
-            val canonical = current?.takeIf { it.accountId == credentialId }
+            val canonical = current?.takeIf { stored -> stored.accountId == credentialId }
             if (isAnotherAccount(account, current, tokens)) {
                 throw DifferentAccountException(accountId, expectedAccount = current?.label)
             }
@@ -270,11 +277,13 @@ public class SignInManager(
         namespace: LinkedCredentialNamespace,
         tokens: TokenSet,
     ): String? {
-        for (other in currentAccounts.filter { it.id != account.id && it.provider == account.provider }) {
+        for (other in
+            currentAccounts.filter { it.id != account.id && it.provider == account.provider }) {
             val credential = restoreLinkedCredential(account.provider, other.id, namespace)
             if (credential != null && isSameAccount(credential, tokens)) {
                 return other.nickname?.takeIf {
-                    it.isNotBlank() && (it != account.nickname || other.label == other.provider.displayName)
+                    it.isNotBlank() &&
+                        (it != account.nickname || other.label == other.provider.displayName)
                 } ?: other.label
             }
         }
@@ -282,8 +291,8 @@ public class SignInManager(
     }
 
     /**
-     * Restores a linked credential through the same auth connector used for persistence.
-     * The connector performs the canonical-key migration and validates provider ownership.
+     * Restores a linked credential through the same auth connector used for persistence. The
+     * connector performs the canonical-key migration and validates provider ownership.
      */
     private suspend fun restoreLinkedCredential(
         provider: Provider,
@@ -291,17 +300,21 @@ public class SignInManager(
         namespace: LinkedCredentialNamespace,
     ): StoredCredential? {
         if (runtimeConnectors != null) {
-            val connector = runtimeConnectors.getById(provider.id)
-                ?: throw IOException("No complete provider runtime for ${provider.id}")
+            val connector =
+                runtimeConnectors.getById(provider.id)
+                    ?: throw IOException("No complete provider runtime for ${provider.id}")
             return connector.restoreLinked(parentAccountId, namespace)
         }
         if (authConnectors != null) {
-            val connector = authConnectors.getById(provider.id)
-                ?: throw IOException("No provider auth connector for ${provider.id}")
+            val connector =
+                authConnectors.getById(provider.id)
+                    ?: throw IOException("No provider auth connector for ${provider.id}")
             return connector.restoreLinked(parentAccountId, namespace)
         }
         val canonicalId = namespace.storageId(parentAccountId)
-        store.loadForSure(canonicalId)?.let { return it }
+        store.loadForSure(canonicalId)?.let {
+            return it
+        }
         val legacyId = namespace.legacyStorageId(parentAccountId) ?: return null
         val legacy = store.loadForSure(legacyId) ?: return null
         val migrated = store.save(legacy.copy(accountId = canonicalId), expectedRevision = null)
@@ -319,8 +332,9 @@ public class SignInManager(
         expectedRevision: Long?,
     ): StoredCredential? {
         if (runtimeConnectors != null) {
-            val connector = runtimeConnectors.getById(tokens.provider.id)
-                ?: throw IOException("No complete provider runtime for ${tokens.provider.id}")
+            val connector =
+                runtimeConnectors.getById(tokens.provider.id)
+                    ?: throw IOException("No complete provider runtime for ${tokens.provider.id}")
             return connector.persist(accountId, tokens, expectedRevision)
         }
         authConnectors?.let { registry ->
@@ -333,14 +347,11 @@ public class SignInManager(
         secondaryLock.withLock {
             val provider =
                 accounts.current().firstOrNull { it.account.id == accountId }?.account?.provider
-            // Remove the account from the repository first. Room waits for an in-flight quota
-            // refresh here, so no refresh can recreate credentials after the cleanup below.
-            // If repository removal fails, keep every credential intact and allow a safe retry.
-            accounts.removeAccount(accountId)
+            // Credentials first: when the store refuses, the account stays and the user can retry.
+            // A late refresh cannot save them again, as it saves against the revision it read.
             val runtimeConnector = provider?.let { runtimeConnectors?.getById(it.id) }
             val authConnector =
-                runtimeConnector?.auth
-                    ?: provider?.let { authConnectors?.getById(it.id) }
+                runtimeConnector?.auth ?: provider?.let { authConnectors?.getById(it.id) }
             if (authConnector != null) {
                 authConnector.removeAccount(accountId)
                 linkedCredentialNamespaces.forEach { namespace ->
@@ -355,43 +366,44 @@ public class SignInManager(
                     namespace.legacyStorageId(accountId)?.let { store.delete(it) }
                 }
             }
+            accounts.removeAccount(accountId)
             if (accounts.current().isEmpty()) {
                 onAllSignedOut()
             }
         }
     }
 
-    /**
-     * True when [tokens] are for another account than [account]. The provider's own account id
-     * decides when both sides have one: Claude and Codex always send it, and Grok, Kimi and
-     * JetBrains do when they send an ID token. Otherwise the email or login decides, when both
-     * sides have one. A sign-in that names no account is accepted: Copilot, and the API keys of
-     * Z.AI and OpenCode Go. Nothing tells those apart, and a key the user pastes is theirs to pick.
-     */
-    private fun isAnotherAccount(
-        account: Account,
-        current: StoredCredential?,
-        tokens: TokenSet,
-    ): Boolean {
-        if (account.provider != tokens.provider) return true
-        val storedId = current?.providerAccountId
-        val signedInId = tokens.providerAccountId
-        if (storedId != null && signedInId != null) return storedId != signedInId
-        val storedLabel = current?.label ?: return false
-        val signedInLabel = tokens.label ?: return false
-        return !storedLabel.equals(signedInLabel, ignoreCase = true)
-    }
-
-    private fun isSameAccount(other: StoredCredential, tokens: TokenSet): Boolean {
-        val storedId = other.providerAccountId
-        val signedInId = tokens.providerAccountId
-        if (storedId != null && signedInId != null) return storedId == signedInId
-        val storedLabel = other.label ?: return false
-        val signedInLabel = tokens.label ?: return false
-        return storedLabel.equals(signedInLabel, ignoreCase = true)
-    }
-
     private companion object {
         const val SAVE_ATTEMPTS = 3
     }
+}
+
+/**
+ * True when [tokens] are for another account than [account]. The provider's own account id decides
+ * when both sides have one: Claude and Codex always send it, and Grok, Kimi and JetBrains do when
+ * they send an ID token. Otherwise the email or login decides, when both sides have one. A sign-in
+ * that names no account is accepted: Copilot, and the API keys of Z.AI and OpenCode Go. Nothing
+ * tells those apart, and a key the user pastes is theirs to pick.
+ */
+private fun isAnotherAccount(
+    account: Account,
+    current: StoredCredential?,
+    tokens: TokenSet,
+): Boolean {
+    if (account.provider != tokens.provider) return true
+    val storedId = current?.providerAccountId
+    val signedInId = tokens.providerAccountId
+    if (storedId != null && signedInId != null) return storedId != signedInId
+    val storedLabel = current?.label ?: return false
+    val signedInLabel = tokens.label ?: return false
+    return !storedLabel.equals(signedInLabel, ignoreCase = true)
+}
+
+private fun isSameAccount(other: StoredCredential, tokens: TokenSet): Boolean {
+    val storedId = other.providerAccountId
+    val signedInId = tokens.providerAccountId
+    if (storedId != null && signedInId != null) return storedId == signedInId
+    val storedLabel = other.label ?: return false
+    val signedInLabel = tokens.label ?: return false
+    return storedLabel.equals(signedInLabel, ignoreCase = true)
 }

@@ -22,9 +22,14 @@ public interface AccountOrderDao {
     public suspend fun account(id: String): AccountEntity?
 
     @Query("SELECT * FROM accounts WHERE provider = :provider ORDER BY position, rowid")
-    public fun accountsForProvider(provider: String): kotlinx.coroutines.flow.Flow<List<AccountEntity>>
+    public fun accountsForProvider(
+        provider: String,
+    ): kotlinx.coroutines.flow.Flow<List<AccountEntity>>
 
-    @Query("SELECT * FROM accounts WHERE provider = :provider AND isEnabled = 1 ORDER BY isDefault DESC, position, rowid LIMIT 1")
+    @Query(
+        "SELECT * FROM accounts WHERE provider = :provider AND isEnabled = 1 " +
+            "ORDER BY isDefault DESC, position, rowid LIMIT 1",
+    )
     public suspend fun preferredEnabled(provider: String): AccountEntity?
 
     @Query("UPDATE accounts SET isEnabled = :enabled WHERE id = :id")
@@ -33,7 +38,9 @@ public interface AccountOrderDao {
     @Query("UPDATE accounts SET isDefault = 0 WHERE provider = :provider")
     public suspend fun clearDefault(provider: String)
 
-    @Query("UPDATE accounts SET isDefault = 1 WHERE id = :id AND provider = :provider AND isEnabled = 1")
+    @Query(
+        "UPDATE accounts SET isDefault = 1 WHERE id = :id AND provider = :provider AND isEnabled = 1",
+    )
     public suspend fun markDefault(id: String, provider: String): Int
 
     @Query("UPDATE accounts SET position = :position WHERE id = :id")

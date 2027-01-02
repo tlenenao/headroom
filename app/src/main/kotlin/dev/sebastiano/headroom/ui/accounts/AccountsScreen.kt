@@ -266,82 +266,7 @@ private fun AccountList(state: AccountsUiState, actions: AccountsActions) {
                 onDropped = onDropped,
                 modifier = width,
             )
-            if (state.externalAccounts.isNotEmpty() || state.externalProviders.isNotEmpty()) {
-                item {
-                    Text(
-                        text = "External providers",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = width.padding(top = SECTION_SPACING),
-                    )
-                }
-                items(state.externalAccounts, key = { "external-${it.account.id}" }) { external ->
-                    Surface(
-                        modifier = width,
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                    ) {
-                        androidx.compose.foundation.layout.Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = external.account.nickname ?: external.account.label,
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Text(
-                                text = state.externalProviders.firstOrNull { it.providerId == external.account.providerId }?.displayName
-                                    ?: external.account.providerId.value,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            external.snapshot?.let { snapshot ->
-                                snapshot.planLabel?.let { plan ->
-                                    Text(text = plan, style = MaterialTheme.typography.bodySmall)
-                                }
-                                snapshot.windows.forEach { window ->
-                                    Text(
-                                        text = "${window.label}: ${window.remainingPercent.toInt()}% remaining",
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                            }
-                            val providerAvailable = state.externalProviders.any {
-                                it.providerId == external.account.providerId
-                            }
-                            if (!providerAvailable) {
-                                Text(
-                                    text = "Provider unavailable — reinstall or re-enable its connector to refresh this account.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            }
-                            external.lastError?.let { error ->
-                                Text(
-                                    text = "Last refresh: ${error.name.lowercase()}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                androidx.compose.material3.TextButton(
-                                    enabled = providerAvailable && external.account.isEnabled,
-                                    onClick = { actions.onRefreshExternal(external.account.id) },
-                                ) { Text("Refresh") }
-                                androidx.compose.material3.TextButton(
-                                    onClick = { actions.onRemoveExternal(external.account.id) },
-                                ) { Text("Remove") }
-                            }
-                        }
-                    }
-                }
-                items(state.externalProviders, key = { "provider-${it.providerId.value}" }) { option ->
-                    Button(
-                        onClick = { actions.onConnectExternal(option.providerId) },
-                        modifier = width,
-                    ) {
-                        Text("Connect ${option.displayName}")
-                    }
-                }
-            }
+            externalAccountItems(state, actions, width)
             item {
                 Button(
                     onClick = actions.onAddAccount,
@@ -466,7 +391,7 @@ private fun rowPlacementSpec(): FiniteAnimationSpec<IntOffset>? =
 private val ROW_GAP = 2.dp
 
 /** The space between the groups on the screen: the title, the note, the accounts, the button. */
-private val SECTION_SPACING = 12.dp
+internal val SECTION_SPACING = 12.dp
 
 @Composable
 private fun ProviderPicker(actions: AccountsActions) {

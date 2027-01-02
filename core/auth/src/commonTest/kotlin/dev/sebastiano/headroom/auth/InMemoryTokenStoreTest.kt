@@ -46,7 +46,8 @@ class InMemoryTokenStoreTest {
     @Test
     fun `revision checked delete preserves a credential replaced after it was read`() = runTest {
         val first = checkNotNull(store.save(credential, null))
-        val replacement = checkNotNull(store.save(first.copy(accessToken = "replacement"), first.revision))
+        val replacement =
+            checkNotNull(store.save(first.copy(accessToken = "replacement"), first.revision))
 
         assertEquals(false, store.delete("zai-1", first.revision))
         assertEquals(replacement, store.load("zai-1"))

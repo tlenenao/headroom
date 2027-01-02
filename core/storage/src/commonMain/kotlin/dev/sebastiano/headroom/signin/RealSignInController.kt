@@ -3,9 +3,9 @@ package dev.sebastiano.headroom.signin
 import dev.sebastiano.headroom.auth.AuthException
 import dev.sebastiano.headroom.auth.AuthMethod
 import dev.sebastiano.headroom.auth.AuthMethods
-import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.BrowserSignIn
 import dev.sebastiano.headroom.auth.DeviceCodePrompt
+import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.TokenSet
 import dev.sebastiano.headroom.data.account.DifferentAccountException
 import dev.sebastiano.headroom.data.account.InvalidApiKeyException
@@ -249,6 +249,7 @@ public class AuthSignInSteps(
 ) : SignInSteps {
     private fun method(provider: Provider): AuthMethod =
         connectorRegistry?.get(provider)?.beginSignIn() ?: methods.forProvider(provider)
+
     override fun kindOf(provider: Provider): SignInKind =
         when (method(provider)) {
             is AuthMethod.Browser -> SignInKind.Browser

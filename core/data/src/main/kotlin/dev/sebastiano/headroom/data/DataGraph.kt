@@ -19,15 +19,15 @@ import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.TokenStore
 import dev.sebastiano.headroom.data.account.AccountQuotaFetcher
 import dev.sebastiano.headroom.data.account.AndroidSignInNotifier
-import dev.sebastiano.headroom.data.account.EncryptedTokenStore
 import dev.sebastiano.headroom.data.account.EncryptedExternalCredentialStore
+import dev.sebastiano.headroom.data.account.EncryptedTokenStore
 import dev.sebastiano.headroom.data.account.ExternalAccountManager
+import dev.sebastiano.headroom.data.account.ProviderRuntimeRegistry
 import dev.sebastiano.headroom.data.account.RestoreCredentials
 import dev.sebastiano.headroom.data.account.SharedPreferencesSignInAlertLedger
 import dev.sebastiano.headroom.data.account.SignInAlertingRepository
 import dev.sebastiano.headroom.data.account.SignInAlerts
 import dev.sebastiano.headroom.data.account.SignInManager
-import dev.sebastiano.headroom.data.account.ProviderRuntimeRegistry
 import dev.sebastiano.headroom.data.account.SignInNotifier
 import dev.sebastiano.headroom.data.account.SyncedResetProvider
 import dev.sebastiano.headroom.data.account.TinkCredentialCipher
@@ -61,13 +61,13 @@ import dev.sebastiano.headroom.hub.client.HubConnector
 import dev.sebastiano.headroom.hub.client.NetworkHubConnector
 import dev.sebastiano.headroom.model.AlertPreferences
 import dev.sebastiano.headroom.model.ExternalAccountState
-import dev.sebastiano.headroom.model.UsagePoint
-import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.model.PromptDismissals
+import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.model.ResetAttempts
 import dev.sebastiano.headroom.model.ResetEventLog
 import dev.sebastiano.headroom.model.ResetProvider
 import dev.sebastiano.headroom.model.SettingsRepository
+import dev.sebastiano.headroom.model.UsagePoint
 import dev.sebastiano.headroom.quota.KtorQuotaHttpClient
 import dev.sebastiano.headroom.quota.PerplexityComputerQuotaFetcher
 import dev.sebastiano.headroom.quota.ProviderQuotaFetcher
@@ -86,12 +86,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 
@@ -104,6 +104,8 @@ public interface DataGraphOwner {
  * Builds and owns the data layer: Room, DataStore, the repository, the settings, reset alarms and
  * background work. The app creates one per process and passes in how to fetch an account's quota.
  */
+// The composition root: its functions hand the app one way into what it wires.
+@Suppress("TooManyFunctions")
 public class DataGraph(
     context: Context,
     private val scope: CoroutineScope,
@@ -132,7 +134,8 @@ public class DataGraph(
     /** Accounts have got new IDs, from the old one to that of the hub. See [HubMoves]. */
     private val onNewAccountIds: suspend (Map<String, String>) -> Unit = {},
     /** Encrypted credential storage shared by dynamically installed provider connectors. */
-    public val externalCredentialStore: ExternalCredentialStore = EncryptedExternalCredentialStore(context, credentialCipher),
+    public val externalCredentialStore: ExternalCredentialStore =
+        EncryptedExternalCredentialStore(context, credentialCipher),
 ) {
     private val appContext = context.applicationContext
 
@@ -145,21 +148,23 @@ public class DataGraph(
 
     /**
      * The unified runtime registry: every advertised provider has both its real sign-in/session
-     * connector and its real quota fetcher. Both operations still use their existing implementations.
+     * connector and its real quota fetcher. Both operations still use their existing
+     * implementations.
      */
     public val providerRuntime: ProviderRuntimeRegistry =
         ProviderRuntimeRegistry(
             providerAuthConnectors,
             quotaFetchers,
-            externalAuthentication = dev.sebastiano.headroom.auth.ExternalProviderAuthConnectorRegistry(),
+            externalAuthConnectors =
+                dev.sebastiano.headroom.auth.ExternalProviderAuthConnectorRegistry(),
         )
 
     /**
      * Installs a provider runtime that is not currently registered.
      *
      * Registration fails if either authentication or quota is already installed. Use
-     * [replaceProviderRuntime] when deliberately replacing an existing complete runtime.
-     * Persisted credentials are retained and become usable again when the provider is installed.
+     * [replaceProviderRuntime] when deliberately replacing an existing complete runtime. Persisted
+     * credentials are retained and become usable again when the provider is installed.
      */
     public fun registerProviderRuntime(
         auth: ProviderAuthConnector,
@@ -189,9 +194,9 @@ public class DataGraph(
     /**
      * Replaces one provider's live auth and quota implementations.
      *
-     * This is the supported entry point for installing or upgrading a provider implementation
-     * after graph construction. Existing account credentials remain in [tokenStore] and are not
-     * copied, migrated, or removed by a runtime replacement.
+     * This is the supported entry point for installing or upgrading a provider implementation after
+     * graph construction. Existing account credentials remain in [tokenStore] and are not copied,
+     * migrated, or removed by a runtime replacement.
      */
     public fun replaceProviderRuntime(
         auth: ProviderAuthConnector,
@@ -200,8 +205,8 @@ public class DataGraph(
         providerRuntime.replace(auth, quotaFetcher)
 
     /**
-     * Replaces several provider implementations after validating the whole batch.
-     * The returned previous runtimes follow the input order.
+     * Replaces several provider implementations after validating the whole batch. The returned
+     * previous runtimes follow the input order.
      */
     public fun replaceProviderRuntimes(
         connectors: List<Pair<ProviderAuthConnector, QuotaFetcher>>,
@@ -220,8 +225,8 @@ public class DataGraph(
         providerRuntime.descriptors()
 
     /**
-     * Removes one provider's runtime while retaining all persisted account credentials.
-     * A later replacement can reactivate those credentials.
+     * Removes one provider's runtime while retaining all persisted account credentials. A later
+     * replacement can reactivate those credentials.
      */
     public fun removeProviderRuntime(
         providerId: String,
@@ -229,8 +234,8 @@ public class DataGraph(
         providerRuntime.unregister(providerId)
 
     /**
-     * Removes several provider runtimes after validating the entire request.
-     * Results preserve the requested order; absent providers are represented by null.
+     * Removes several provider runtimes after validating the entire request. Results preserve the
+     * requested order; absent providers are represented by null.
      */
     public fun removeProviderRuntimes(
         providerIds: List<String>,
@@ -256,9 +261,14 @@ public class DataGraph(
      * It remains separate from the enum-backed built-in quota repository.
      */
     public val externalAccountStates: StateFlow<List<ExternalAccountState>> =
-        combine(externalQuotaRepository.accounts, externalAccounts.refreshingAccountIds) { accounts, refreshing ->
-            accounts.map { account -> account.copy(isRefreshing = account.account.id in refreshing) }
-        }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+        combine(externalQuotaRepository.accounts, externalAccounts.refreshingAccountIds) {
+                accounts,
+                refreshing ->
+                accounts.map { account ->
+                    account.copy(isRefreshing = account.account.id in refreshing)
+                }
+            }
+            .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     /** Persisted usage samples for one dynamically registered provider quota window. */
     public fun externalQuotaHistory(accountId: String, windowId: String): Flow<List<UsagePoint>> =
@@ -285,7 +295,9 @@ public class DataGraph(
             displayName = displayName,
         )
 
-    /** Installs a complete open-ended provider runtime using the graph's encrypted credential store. */
+    /**
+     * Installs a complete open-ended provider runtime using the graph's encrypted credential store.
+     */
     public fun registerExternalProviderRuntime(
         auth: ExternalProviderAuthConnector,
         quotaFetcher: ProviderQuotaFetcher,
@@ -305,19 +317,20 @@ public class DataGraph(
         authenticator: ExternalProviderAuthenticator,
     ): ExternalProviderAuthConnector {
         val providerId = ProviderId("perplexity-computer")
-        val refresher: ExternalCredentialRefresher =
-            McpOAuthTokenRefresher(KtorAuthHttpClient())
-        val refreshCoordinator = ExternalCredentialProvider(
-            store = externalCredentialStore,
-            refreshers = mapOf(providerId to refresher),
-            clock = Clock.System,
-        )
-        val auth = createExternalProviderAuthConnector(
-            providerId = providerId,
-            authenticator = authenticator,
-            credentialProvider = refreshCoordinator,
-            displayName = "Perplexity Computer",
-        )
+        val refresher: ExternalCredentialRefresher = McpOAuthTokenRefresher(KtorAuthHttpClient())
+        val refreshCoordinator =
+            ExternalCredentialProvider(
+                store = externalCredentialStore,
+                refreshers = mapOf(providerId to refresher),
+                clock = Clock.System,
+            )
+        val auth =
+            createExternalProviderAuthConnector(
+                providerId = providerId,
+                authenticator = authenticator,
+                credentialProvider = refreshCoordinator,
+                displayName = "Perplexity Computer",
+            )
         registerExternalProviderRuntime(
             auth = auth,
             quotaFetcher = PerplexityComputerQuotaFetcher(KtorQuotaHttpClient()),
@@ -330,7 +343,12 @@ public class DataGraph(
         AppHub(appContext, credentialCipher, hubConnector, isVisible, scope + hubContext)
 
     private val accountFetcher =
-        AccountQuotaFetcher(credentialProvider, providerRuntime.quotas, resetClients, providerRuntime)
+        AccountQuotaFetcher(
+            credentialProvider,
+            providerRuntime.quotas,
+            resetClients,
+            providerRuntime,
+        )
 
     /** The user's app settings: used or left, and how often to sync in the background. */
     public val settings: SettingsRepository = HubOrOwnSettings(storage.settings, hub.link.live)
@@ -488,7 +506,9 @@ public class DataGraph(
                 .collect { SyncWorker.schedule(appContext, it) }
         }
         scope.launch {
-            combine(repository.accounts, externalAccountStates, storage.alertChanges) { _, _, _ -> Unit }
+            combine(repository.accounts, externalAccountStates, storage.alertChanges) { _, _, _ ->
+                    Unit
+                }
                 .debounce(RESCHEDULE_DEBOUNCE_MS)
                 .collect { rescheduleResetAlarms() }
         }
@@ -562,9 +582,18 @@ public class DataGraph(
             ResetAlarmPlanner.plan(accounts, clock()) { accountId, window ->
                 enabled[accountId to window.id] == true
             }
+        val externalEnabled =
+            externalAccounts
+                .flatMap { state ->
+                    state.snapshot?.windows.orEmpty().map { state.account.id to it }
+                }
+                .associate { (accountId, window) ->
+                    (accountId to window.id) to
+                        alertPreferences.isEnabled(accountId, window).first()
+                }
         val externalAlarms =
             ResetAlarmPlanner.planExternal(externalAccounts, clock()) { accountId, window ->
-                alertPreferences.isEnabled(accountId, window).first()
+                externalEnabled[accountId to window.id] == true
             }
         scheduler.replaceAll(clock(), alarms + externalAlarms)
     }

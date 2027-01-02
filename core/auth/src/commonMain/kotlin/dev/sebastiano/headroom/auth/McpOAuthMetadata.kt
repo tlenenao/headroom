@@ -9,9 +9,9 @@ import kotlinx.serialization.json.contentOrNull
 /**
  * Validated OAuth discovery data for a protected MCP resource.
  *
- * Discovery is deliberately separate from a provider's login UI: callers must validate the
- * resource metadata before opening a browser, then validate the selected authorization server
- * metadata before registering a public client or exchanging credentials.
+ * Discovery is deliberately separate from a provider's login UI: callers must validate the resource
+ * metadata before opening a browser, then validate the selected authorization server metadata
+ * before registering a public client or exchanging credentials.
  */
 public data class McpProtectedResourceMetadata(
     val resource: String,
@@ -29,9 +29,8 @@ public data class McpProtectedResourceMetadata(
                     "Protected resource metadata identifies a different resource",
                 )
             }
-            val servers = json.stringArray("authorization_servers")
-                .distinct()
-                .also { values ->
+            val servers =
+                json.stringArray("authorization_servers").distinct().also { values ->
                     if (values.isEmpty()) {
                         throw AuthException.InvalidResponse(
                             "Protected resource metadata has no authorization server",
@@ -46,8 +45,8 @@ public data class McpProtectedResourceMetadata(
 }
 
 /**
- * The OAuth capabilities Headroom needs from an authorization server.
- * Endpoints are accepted only over HTTPS and the server must explicitly advertise S256 PKCE.
+ * The OAuth capabilities Headroom needs from an authorization server. Endpoints are accepted only
+ * over HTTPS and the server must explicitly advertise S256 PKCE.
  */
 public data class McpAuthorizationServerMetadata(
     val issuer: String,
@@ -124,7 +123,8 @@ public data class McpAuthorizationServerMetadata(
 }
 
 private fun JsonObject.stringArray(key: String): List<String> =
-    (this[key] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+    (this[key] as? JsonArray)
+        ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
         .orEmpty()
         .filter(String::isNotBlank)
 
@@ -133,11 +133,10 @@ private fun requireHttpsUrl(value: String, label: String) {
     val parsed = WebUri.parseOrNull(value)
     val authority = value.substringAfter("://", "").substringBefore('/').substringBefore('?')
     if (
-        parsed?.scheme != "https" ||
-        parsed?.host.isNullOrBlank() ||
-        '@' in authority ||
-        '#' in value
+        parsed?.scheme != "https" || parsed.host.isNullOrBlank() || '@' in authority || '#' in value
     ) {
-        throw AuthException.InvalidResponse("$label must be an absolute HTTPS URL without user info")
+        throw AuthException.InvalidResponse(
+            "$label must be an absolute HTTPS URL without user info",
+        )
     }
 }

@@ -4,16 +4,16 @@ import dev.sebastiano.headroom.model.ExternalAccount
 import dev.sebastiano.headroom.model.ExternalAccountsRepository
 import dev.sebastiano.headroom.model.Provider
 import dev.sebastiano.headroom.model.ProviderId
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.CoroutineScope
 
 /**
- * Room-backed catalogue for dynamically installed providers. It reuses the existing accounts
- * table and therefore needs no schema migration; unknown provider ids are filtered out of the
- * legacy enum-backed account stream and exposed here instead.
+ * Room-backed catalogue for dynamically installed providers. It reuses the existing accounts table
+ * and therefore needs no schema migration; unknown provider ids are filtered out of the legacy
+ * enum-backed account stream and exposed here instead.
  */
 public class RoomExternalAccountsRepository(
     private val dao: QuotaDao,
@@ -21,35 +21,44 @@ public class RoomExternalAccountsRepository(
     scope: CoroutineScope,
 ) : ExternalAccountsRepository {
     override val accounts: StateFlow<List<ExternalAccount>> =
-        dao.observeAccounts().map { rows ->
-            rows.mapNotNull { row ->
-                val id = ProviderId.parseOrNull(row.account.provider) ?: return@mapNotNull null
-                if (Provider.fromId(id.value) != null) return@mapNotNull null
-                ExternalAccount(
-                    id = row.account.id,
-                    providerId = id,
-                    label = row.account.label,
-                    nickname = row.account.nickname,
-                    isEnabled = row.account.isEnabled,
-                    isDefault = row.account.isDefault,
-                )
-            }
-        }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+        dao.observeAccounts()
+            .map { rows -> rows.mapNotNull { it.account.toExternal() } }
+            .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    override suspend fun current(): List<ExternalAccount> =
+        dao.accounts().mapNotNull { it.toExternal() }
+
+    private fun AccountEntity.toExternal(): ExternalAccount? {
+        val providerId = ProviderId.parseOrNull(provider) ?: return null
+        if (Provider.fromId(providerId.value) != null) return null
+        return ExternalAccount(
+            id = id,
+            providerId = providerId,
+            label = label,
+            nickname = nickname,
+            isEnabled = isEnabled,
+            isDefault = isDefault,
+        )
+    }
 
     override suspend fun addAccount(account: ExternalAccount) {
         require(Provider.fromId(account.providerId.value) == null)
-        check(order.insertAccountLast(
-            AccountEntity(
-                id = account.id,
-                provider = account.providerId.value,
-                label = account.label,
-                planLabel = null,
-                fetchedAtEpochMs = null,
-                lastError = null,
-                isEnabled = account.isEnabled,
-                isDefault = false,
+        check(
+            order.insertAccountLast(
+                AccountEntity(
+                    id = account.id,
+                    provider = account.providerId.value,
+                    label = account.label,
+                    planLabel = null,
+                    fetchedAtEpochMs = null,
+                    lastError = null,
+                    isEnabled = account.isEnabled,
+                    isDefault = false,
+                ),
             ),
-        )) { "Account id is already used by another provider" }
+        ) {
+            "Account id is already used by another provider"
+        }
     }
 
     override suspend fun removeAccount(accountId: String) {
@@ -87,13 +96,17 @@ public class RoomExternalAccountsRepository(
         order.setDefault(providerId.value, accountId)
     }
 
-    override suspend fun selectAccount(providerId: ProviderId, accountId: String?): ExternalAccount? {
+    override suspend fun selectAccount(
+        providerId: ProviderId,
+        accountId: String?,
+    ): ExternalAccount? {
         require(Provider.fromId(providerId.value) == null)
-        val row = if (accountId != null) {
-            order.account(accountId)?.takeIf { it.provider == providerId.value && it.isEnabled }
-        } else {
-            order.preferredEnabled(providerId.value)
-        } ?: return null
+        val row =
+            if (accountId != null) {
+                order.account(accountId)?.takeIf { it.provider == providerId.value && it.isEnabled }
+            } else {
+                order.preferredEnabled(providerId.value)
+            } ?: return null
         return ExternalAccount(
             id = row.id,
             providerId = providerId,

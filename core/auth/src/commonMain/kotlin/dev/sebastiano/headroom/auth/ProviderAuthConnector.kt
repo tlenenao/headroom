@@ -18,15 +18,17 @@ public data class ProviderAuthMetadata(
     val methods: Set<ProviderAuthMethod>,
 ) {
     init {
-        require(methods.isNotEmpty()) { "A provider must expose at least one implemented sign-in method" }
+        require(methods.isNotEmpty()) {
+            "A provider must expose at least one implemented sign-in method"
+        }
     }
 }
 
 /**
  * Operational authentication connector for one provider.
  *
- * It delegates sign-in construction to [AuthMethods], persistence to the existing [TokenStore],
- * and expiry/refresh handling to [CredentialProvider]. It deliberately does not claim remote
+ * It delegates sign-in construction to [AuthMethods], persistence to the existing [TokenStore], and
+ * expiry/refresh handling to [CredentialProvider]. It deliberately does not claim remote
  * revocation: [removeAccount] removes only this account's locally stored credential.
  */
 public class ProviderAuthConnector(
@@ -46,9 +48,9 @@ public class ProviderAuthConnector(
         if (remote) authMethods.remote(provider) else authMethods.forProvider(provider)
 
     /**
-     * Persists a completed sign-in using the encrypted store supplied by the application.
-     * The account id is the isolation boundary and is never inferred from provider identity.
-     * Returns null if another writer changed this account between load and save.
+     * Persists a completed sign-in using the encrypted store supplied by the application. The
+     * account id is the isolation boundary and is never inferred from provider identity. Returns
+     * null if another writer changed this account between load and save.
      */
     public suspend fun persist(accountId: String, tokens: TokenSet): StoredCredential? {
         val previous = store.loadForSure(accountId)
@@ -89,7 +91,9 @@ public class ProviderAuthConnector(
     /** Explicit refresh entry point; unexpired credentials are returned without network work. */
     public suspend fun refresh(accountId: String): StoredCredential = validate(accountId)
 
-    /** Deletes only the selected account's local credential. This is not remote token revocation. */
+    /**
+     * Deletes only the selected account's local credential. This is not remote token revocation.
+     */
     public suspend fun removeAccount(accountId: String) {
         require(accountId.isNotBlank()) { "An account id is required" }
         // A corrupt/unreadable ciphertext must not prevent local sign-out and deletion.
@@ -153,8 +157,9 @@ public class ProviderAuthConnector(
         parentAccountId: String,
         namespace: LinkedCredentialNamespace,
     ): StoredCredential {
-        val credential = restoreLinked(parentAccountId, namespace)
-            ?: throw AuthException.NotSignedIn(namespace.storageId(parentAccountId))
+        val credential =
+            restoreLinked(parentAccountId, namespace)
+                ?: throw AuthException.NotSignedIn(namespace.storageId(parentAccountId))
         val id = credential.accountId
         return credentials.validCredential(id, provider).also(::requireOwnedCredential)
     }

@@ -19,7 +19,8 @@ public data class ExternalAccount(
         require(label.isNotBlank()) { "Account label cannot be blank" }
     }
 
-    public val name: String get() = nickname ?: providerId.value
+    public val name: String
+        get() = nickname ?: providerId.value
 }
 
 /**
@@ -28,12 +29,26 @@ public data class ExternalAccount(
  */
 public interface ExternalAccountsRepository {
     public val accounts: StateFlow<List<ExternalAccount>>
+
+    /** The committed accounts. [accounts] can lag behind a write that just returned. */
+    public suspend fun current(): List<ExternalAccount>
+
     public suspend fun addAccount(account: ExternalAccount)
+
     public suspend fun removeAccount(accountId: String)
+
     public suspend fun renameAccount(accountId: String, nickname: String?)
+
     public suspend fun relabelAccount(accountId: String, label: String)
+
     public suspend fun setAccountEnabled(accountId: String, enabled: Boolean)
+
     public suspend fun setDefaultAccount(providerId: ProviderId, accountId: String?)
-    public suspend fun selectAccount(providerId: ProviderId, accountId: String? = null): ExternalAccount?
+
+    public suspend fun selectAccount(
+        providerId: ProviderId,
+        accountId: String? = null,
+    ): ExternalAccount?
+
     public suspend fun reorderAccounts(orderedIds: List<String>)
 }

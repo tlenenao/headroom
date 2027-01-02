@@ -6,7 +6,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
-/** JSON codec for external credentials; callers must encrypt the returned text before persistence. */
+/**
+ * JSON codec for external credentials; callers must encrypt the returned text before persistence.
+ */
 public object ExternalCredentialCodec {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -40,8 +42,11 @@ public object ExternalCredentialCodec {
             } catch (e: IllegalArgumentException) {
                 throw AuthException.InvalidResponse("Saved external credential is unreadable", e)
             }
-        val providerId = ProviderId.parseOrNull(value.providerId)
-            ?: throw AuthException.InvalidResponse("Saved external credential has an invalid provider id")
+        val providerId =
+            ProviderId.parseOrNull(value.providerId)
+                ?: throw AuthException.InvalidResponse(
+                    "Saved external credential has an invalid provider id",
+                )
         return try {
             ExternalStoredCredential(
                 providerId = providerId,

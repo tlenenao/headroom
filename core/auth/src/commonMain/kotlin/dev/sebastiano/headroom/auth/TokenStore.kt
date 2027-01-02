@@ -44,8 +44,8 @@ public interface TokenStore {
      * Deletes only the value at [expectedRevision]. Migration cleanup uses this so a legacy
      * credential replaced after it was read cannot be deleted by a stale migrator.
      *
-     * @return true when the matching value was removed, false when its revision changed or it
-     *   was already absent.
+     * @return true when the matching value was removed, false when its revision changed or it was
+     *   already absent.
      */
     public suspend fun delete(accountId: String, expectedRevision: Long): Boolean {
         // Compatibility fallback for existing custom stores. Built-in stores override this with

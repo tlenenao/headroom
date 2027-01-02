@@ -15,9 +15,10 @@ import kotlinx.coroutines.yield
 
 class ExternalCredentialProviderTest {
     private val now = Instant.parse("2027-01-01T12:00:00Z")
-    private val clock = object : Clock {
-        override fun now(): Instant = now
-    }
+    private val clock =
+        object : Clock {
+            override fun now(): Instant = now
+        }
     private val provider = ProviderId("custom-provider")
     private val store = InMemoryExternalCredentialStore()
 
@@ -27,13 +28,21 @@ class ExternalCredentialProviderTest {
     @Test
     fun `refreshes expired credential and persists rotated tokens with CAS revision`() = runTest {
         val first = store.save(credential(), null)!!
-        val credentials = ExternalCredentialProvider(
-            store,
-            mapOf(provider to ExternalCredentialRefresher {
-                it.copy(accessToken = "access-2", refreshToken = "refresh-2", expiresAt = now + 2.hours)
-            }),
-            clock,
-        )
+        val credentials =
+            ExternalCredentialProvider(
+                store,
+                mapOf(
+                    provider to
+                        ExternalCredentialRefresher {
+                            it.copy(
+                                accessToken = "access-2",
+                                refreshToken = "refresh-2",
+                                expiresAt = now + 2.hours,
+                            )
+                        },
+                ),
+                clock,
+            )
 
         val valid = credentials.validCredential(provider, "account")
 
@@ -48,17 +57,22 @@ class ExternalCredentialProviderTest {
     fun `concurrent callers share one refresh operation`() = runTest {
         store.save(credential(), null)
         var calls = 0
-        val credentials = ExternalCredentialProvider(
-            store,
-            mapOf(provider to ExternalCredentialRefresher {
-                calls++
-                yield()
-                it.copy(accessToken = "rotated", expiresAt = now + 2.hours)
-            }),
-            clock,
-        )
+        val credentials =
+            ExternalCredentialProvider(
+                store,
+                mapOf(
+                    provider to
+                        ExternalCredentialRefresher {
+                            calls++
+                            yield()
+                            it.copy(accessToken = "rotated", expiresAt = now + 2.hours)
+                        },
+                ),
+                clock,
+            )
 
-        val answers = List(6) { async { credentials.validCredential(provider, "account") } }.awaitAll()
+        val answers =
+            List(6) { async { credentials.validCredential(provider, "account") } }.awaitAll()
 
         assertEquals(1, calls)
         assertEquals(List(6) { "rotated" }, answers.map { it.accessToken })
@@ -76,32 +90,51 @@ class ExternalCredentialProviderTest {
     @Test
     fun `refresh failure uses a newer valid credential saved by another writer`() = runTest {
         val first = store.save(credential(), null)!!
-        val credentials = ExternalCredentialProvider(
-            store,
-            mapOf(provider to ExternalCredentialRefresher {
-                store.save(first.copy(accessToken = "winner", expiresAt = now + 2.hours), first.revision)
-                throw AuthException.Rejected(400, "invalid_grant", "refresh token already used")
-            }),
-            clock,
-        )
+        val credentials =
+            ExternalCredentialProvider(
+                store,
+                mapOf(
+                    provider to
+                        ExternalCredentialRefresher {
+                            store.save(
+                                first.copy(accessToken = "winner", expiresAt = now + 2.hours),
+                                first.revision,
+                            )
+                            throw AuthException.Rejected(
+                                400,
+                                "invalid_grant",
+                                "refresh token already used",
+                            )
+                        },
+                ),
+                clock,
+            )
 
         assertEquals("winner", credentials.validCredential(provider, "account").accessToken)
     }
 
     @Test
-    fun `unexpected refresh failure uses a newer valid credential saved by another writer`() = runTest {
-        val first = store.save(credential(), null)!!
-        val credentials = ExternalCredentialProvider(
-            store,
-            mapOf(provider to ExternalCredentialRefresher {
-                store.save(first.copy(accessToken = "winner", expiresAt = now + 2.hours), first.revision)
-                throw IllegalStateException("temporary provider transport failure")
-            }),
-            clock,
-        )
+    fun `unexpected refresh failure uses a newer valid credential saved by another writer`() =
+        runTest {
+            val first = store.save(credential(), null)!!
+            val credentials =
+                ExternalCredentialProvider(
+                    store,
+                    mapOf(
+                        provider to
+                            ExternalCredentialRefresher {
+                                store.save(
+                                    first.copy(accessToken = "winner", expiresAt = now + 2.hours),
+                                    first.revision,
+                                )
+                                error("temporary provider transport failure")
+                            },
+                    ),
+                    clock,
+                )
 
-        assertEquals("winner", credentials.validCredential(provider, "account").accessToken)
-    }
+            assertEquals("winner", credentials.validCredential(provider, "account").accessToken)
+        }
 
     @Test
     fun `missing account is not signed in`() = runTest {

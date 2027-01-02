@@ -4,9 +4,9 @@ import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.model.QuotaErrorKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertSame
-import kotlin.test.assertFailsWith
 
 class ProviderQuotaFetcherRegistryTest {
     @Test

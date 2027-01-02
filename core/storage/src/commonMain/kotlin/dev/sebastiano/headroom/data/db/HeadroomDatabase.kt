@@ -198,8 +198,12 @@ internal abstract class HeadroomDatabase : RoomDatabase() {
         val MIGRATION_13_14: Migration =
             object : Migration(13, 14) {
                 override suspend fun migrate(connection: SQLiteConnection) {
-                    connection.execSQL("ALTER TABLE accounts ADD COLUMN isEnabled INTEGER NOT NULL DEFAULT 1")
-                    connection.execSQL("ALTER TABLE accounts ADD COLUMN isDefault INTEGER NOT NULL DEFAULT 0")
+                    connection.execSQL(
+                        "ALTER TABLE accounts ADD COLUMN isEnabled INTEGER NOT NULL DEFAULT 1",
+                    )
+                    connection.execSQL(
+                        "ALTER TABLE accounts ADD COLUMN isDefault INTEGER NOT NULL DEFAULT 0",
+                    )
                 }
             }
 

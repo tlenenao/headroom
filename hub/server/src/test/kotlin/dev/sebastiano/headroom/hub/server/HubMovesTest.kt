@@ -425,21 +425,25 @@ class HubMovesTest {
     @Test
     fun `a Muse Web session moves to the hub without changing its credential kind`() =
         hub(Provider.MuseWeb) {
-            val moved = account().copy(
-                provider = Provider.MuseWeb.id,
-                signIn = MovedSignIn(
-                    kind = MovedSignIn.WEB_SESSION,
-                    accessToken = "muse-session-cookie",
-                ),
-            )
+            val moved =
+                account()
+                    .copy(
+                        provider = Provider.MuseWeb.id,
+                        signIn =
+                            MovedSignIn(
+                                kind = MovedSignIn.WEB_SESSION,
+                                accessToken = "muse-session-cookie",
+                            ),
+                    )
             prepare(moved)
+            // The move is kept only until the commit.
+            assertFalse(assertNotNull(sealed()).decodeToString().contains("muse-session-cookie"))
             val receipt = commit().receipts.single()
             val id = assertNotNull(receipt.hubId)
             val stored = assertNotNull(accounts.tokens.load(id))
 
             assertEquals(dev.sebastiano.headroom.auth.CredentialKind.WebSession, stored.kind)
             assertEquals("muse-session-cookie", stored.accessToken)
-            assertFalse(assertNotNull(sealed()).decodeToString().contains("muse-session-cookie"))
         }
 
     @Test

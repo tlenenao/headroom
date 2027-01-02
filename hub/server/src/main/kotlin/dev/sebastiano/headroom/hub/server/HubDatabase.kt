@@ -136,8 +136,12 @@ internal abstract class HubDatabase : RoomDatabase() {
         private val MIGRATION_2_3 =
             object : Migration(2, 3) {
                 override suspend fun migrate(connection: SQLiteConnection) {
-                    connection.execSQL("ALTER TABLE accounts ADD COLUMN isEnabled INTEGER NOT NULL DEFAULT 1")
-                    connection.execSQL("ALTER TABLE accounts ADD COLUMN isDefault INTEGER NOT NULL DEFAULT 0")
+                    connection.execSQL(
+                        "ALTER TABLE accounts ADD COLUMN isEnabled INTEGER NOT NULL DEFAULT 1",
+                    )
+                    connection.execSQL(
+                        "ALTER TABLE accounts ADD COLUMN isDefault INTEGER NOT NULL DEFAULT 0",
+                    )
                 }
             }
 

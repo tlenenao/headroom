@@ -74,7 +74,8 @@ public class CredentialProvider(
     ): StoredCredential =
         synchronized(mutexesLock) { mutexes.getOrPut(accountId) { Mutex() } }
             .withLock {
-                val current = store.loadForSure(accountId) ?: throw AuthException.NotSignedIn(accountId)
+                val current =
+                    store.loadForSure(accountId) ?: throw AuthException.NotSignedIn(accountId)
                 if (expectedProvider != null && current.provider != expectedProvider) {
                     throw AuthException.SignInFailed(
                         "The saved sign-in for account $accountId belongs to ${current.provider.id}, " +
@@ -108,7 +109,8 @@ public class CredentialProvider(
      */
     private suspend fun newerValid(current: StoredCredential): StoredCredential? {
         val latest =
-            store.loadForSure(current.accountId) ?: throw AuthException.NotSignedIn(current.accountId)
+            store.loadForSure(current.accountId)
+                ?: throw AuthException.NotSignedIn(current.accountId)
         return latest.takeIf { it.revision != current.revision && !it.isExpired(clock.now()) }
     }
 }

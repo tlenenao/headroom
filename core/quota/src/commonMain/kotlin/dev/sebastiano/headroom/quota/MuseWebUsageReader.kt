@@ -89,7 +89,7 @@ public class MuseWebUsageReader(
                 headers = headers + ("Cookie" to cookie),
                 body = body,
                 sendOnce = true,
-            )
+            ),
         )
 
     /** Null for a usable 200 response. A rejected session may also get the logged-out page. */
@@ -130,7 +130,7 @@ public class MuseWebUsageReader(
 
     private fun failed(kind: QuotaErrorKind) =
         MuseWebResult.Failed(
-            QuotaResult.Failure(kind, "$PROVIDER_NAME usage fetch failed (${kind.name})")
+            QuotaResult.Failure(kind, "$PROVIDER_NAME usage fetch failed (${kind.name})"),
         )
 
     private companion object {

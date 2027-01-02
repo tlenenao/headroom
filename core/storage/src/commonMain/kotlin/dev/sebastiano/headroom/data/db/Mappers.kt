@@ -15,7 +15,15 @@ import kotlin.time.Instant
 
 internal fun AccountWithWindows.toState(refreshing: Boolean): AccountState? {
     val provider = Provider.fromId(account.provider) ?: return null
-    val domainAccount = Account(account.id, provider, account.label, account.nickname, account.isEnabled, account.isDefault)
+    val domainAccount =
+        Account(
+            account.id,
+            provider,
+            account.label,
+            account.nickname,
+            account.isEnabled,
+            account.isDefault,
+        )
     val fetchedAt = account.fetchedAtEpochMs?.let(Instant::fromEpochMilliseconds)
     val snapshot = fetchedAt?.let {
         QuotaSnapshot(

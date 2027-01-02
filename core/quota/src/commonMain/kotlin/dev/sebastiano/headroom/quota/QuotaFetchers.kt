@@ -1,6 +1,7 @@
 package dev.sebastiano.headroom.quota
 
-import dev.sebastiano.headroom.model.Provider\nimport dev.sebastiano.headroom.model.ProviderId
+import dev.sebastiano.headroom.model.Provider
+import dev.sebastiano.headroom.model.ProviderId
 import kotlin.time.Clock
 
 /** Looks up the [QuotaFetcher] for a [Provider]. */
@@ -16,8 +17,8 @@ public class QuotaFetchers(fetchers: List<QuotaFetcher>) {
         connectors.getOrNull(provider)?.quotaFetcher
 
     /**
-     * Resolves a quota fetcher from its persisted provider id without requiring callers to
-     * convert that id through the built-in [Provider] enum.
+     * Resolves a quota fetcher from its persisted provider id without requiring callers to convert
+     * that id through the built-in [Provider] enum.
      *
      * This is the stable-id lookup path used by account and connector orchestration. It does not
      * make the current fetcher contract open-ended: a fetcher still declares a built-in Provider
@@ -72,7 +73,9 @@ public class QuotaFetchers(fetchers: List<QuotaFetcher>) {
 private class MuseWebQuotaFetcher(private val reader: MuseWebUsageReader) : QuotaFetcher {
     override val provider: Provider = Provider.MuseWeb
 
-    override suspend fun fetch(credentials: ProviderCredentials): dev.sebastiano.headroom.model.QuotaResult =
+    override suspend fun fetch(
+        credentials: ProviderCredentials,
+    ): dev.sebastiano.headroom.model.QuotaResult =
         when (val result = reader.read(credentials.accessToken)) {
             is MuseWebResult.Success -> {
                 val usage = result.usage

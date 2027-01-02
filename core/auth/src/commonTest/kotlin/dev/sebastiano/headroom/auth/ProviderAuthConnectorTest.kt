@@ -30,14 +30,15 @@ class ProviderAuthConnectorTest {
     fun `two accounts of one provider persist and restore independently`() = runTest {
         val store = InMemoryTokenStore()
         val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), store)
-        val first = TokenSet(
-            provider = Provider.MuseWeb,
-            kind = CredentialKind.WebSession,
-            accessToken = "session-cookie-one",
-            refreshToken = null,
-            expiresAt = null,
-            label = "one",
-        )
+        val first =
+            TokenSet(
+                provider = Provider.MuseWeb,
+                kind = CredentialKind.WebSession,
+                accessToken = "session-cookie-one",
+                refreshToken = null,
+                expiresAt = null,
+                label = "one",
+            )
         val second = first.copy(accessToken = "session-cookie-two", label = "two")
 
         val savedFirst = assertNotNull(connector.persist("muse-account-one", first))
@@ -53,13 +54,14 @@ class ProviderAuthConnectorTest {
     fun `removing one account leaves other accounts untouched`() = runTest {
         val store = InMemoryTokenStore()
         val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), store)
-        val tokens = TokenSet(
-            provider = Provider.MuseWeb,
-            kind = CredentialKind.WebSession,
-            accessToken = "cookie",
-            refreshToken = null,
-            expiresAt = null,
-        )
+        val tokens =
+            TokenSet(
+                provider = Provider.MuseWeb,
+                kind = CredentialKind.WebSession,
+                accessToken = "cookie",
+                refreshToken = null,
+                expiresAt = null,
+            )
         connector.persist("account-a", tokens)
         connector.persist("account-b", tokens.copy(accessToken = "other-cookie"))
 
@@ -74,13 +76,21 @@ class ProviderAuthConnectorTest {
         val store = InMemoryTokenStore()
         val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), store)
         val namespace = LinkedCredentialNamespace("browser-session") { "$it#legacy-browser" }
-        val parent = TokenSet(
-            Provider.MuseWeb, CredentialKind.WebSession, "parent-cookie", null, null,
-        )
+        val parent =
+            TokenSet(
+                Provider.MuseWeb,
+                CredentialKind.WebSession,
+                "parent-cookie",
+                null,
+                null,
+            )
         val linked = parent.copy(accessToken = "linked-cookie")
         connector.persist("parent-a", parent)
         connector.persist(namespace.storageId("parent-a"), linked)
-        connector.persist(namespace.storageId("parent-b"), linked.copy(accessToken = "sibling-cookie"))
+        connector.persist(
+            namespace.storageId("parent-b"),
+            linked.copy(accessToken = "sibling-cookie"),
+        )
 
         assertEquals(
             "linked-cookie",
@@ -118,20 +128,26 @@ class ProviderAuthConnectorTest {
             ),
             registry.get(Provider.MuseWeb).metadata.methods,
         )
-        assertEquals(setOf(ProviderAuthMethod.DeviceCode), registry.get(Provider.Muse).metadata.methods)
+        assertEquals(
+            setOf(ProviderAuthMethod.DeviceCode),
+            registry.get(Provider.Muse).metadata.methods,
+        )
     }
 
     @Test
     fun `a connector cannot overwrite or delete another providers account`() = runTest {
         val store = InMemoryTokenStore()
-        val otherProviderTokens = TokenSet(
-            provider = Provider.Muse,
-            kind = CredentialKind.OAuth,
-            accessToken = "muse-code-token",
-            refreshToken = "refresh",
-            expiresAt = null,
+        val otherProviderTokens =
+            TokenSet(
+                provider = Provider.Muse,
+                kind = CredentialKind.OAuth,
+                accessToken = "muse-code-token",
+                refreshToken = "refresh",
+                expiresAt = null,
+            )
+        checkNotNull(
+            store.save(otherProviderTokens.toCredential("shared-id"), expectedRevision = null),
         )
-        checkNotNull(store.save(otherProviderTokens.toCredential("shared-id"), expectedRevision = null))
         val museWeb = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), store)
 
         assertFailsWith<IllegalArgumentException> {
@@ -156,13 +172,14 @@ class ProviderAuthConnectorTest {
         val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), store)
         val namespace = LinkedCredentialNamespace("browser-session") { "$it#legacy-browser" }
         val legacyId = namespace.legacyStorageId("parent-a")!!
-        val tokens = TokenSet(
-            Provider.MuseWeb,
-            CredentialKind.WebSession,
-            "legacy-cookie",
-            null,
-            null,
-        )
+        val tokens =
+            TokenSet(
+                Provider.MuseWeb,
+                CredentialKind.WebSession,
+                "legacy-cookie",
+                null,
+                null,
+            )
         store.save(tokens.toCredential(legacyId), expectedRevision = null)
 
         val restored = connector.restoreLinked("parent-a", namespace)
@@ -180,15 +197,19 @@ class ProviderAuthConnectorTest {
         val namespace = LinkedCredentialNamespace("browser-session") { "$it#legacy-browser" }
         val canonicalId = namespace.storageId("parent-a")
         val legacyId = namespace.legacyStorageId("parent-a")!!
-        val tokens = TokenSet(
-            Provider.MuseWeb,
-            CredentialKind.WebSession,
-            "canonical-cookie",
-            null,
-            null,
-        )
+        val tokens =
+            TokenSet(
+                Provider.MuseWeb,
+                CredentialKind.WebSession,
+                "canonical-cookie",
+                null,
+                null,
+            )
         store.save(tokens.toCredential(canonicalId), expectedRevision = null)
-        store.save(tokens.copy(accessToken = "stale-legacy-cookie").toCredential(legacyId), expectedRevision = null)
+        store.save(
+            tokens.copy(accessToken = "stale-legacy-cookie").toCredential(legacyId),
+            expectedRevision = null,
+        )
 
         val restored = connector.restoreLinked("parent-a", namespace)
 
@@ -202,13 +223,14 @@ class ProviderAuthConnectorTest {
         val delegate = InMemoryTokenStore()
         val namespace = LinkedCredentialNamespace("browser-session") { "$it#legacy-browser" }
         val legacyId = namespace.legacyStorageId("parent-a")!!
-        val tokens = TokenSet(
-            Provider.MuseWeb,
-            CredentialKind.WebSession,
-            "legacy-cookie",
-            null,
-            null,
-        )
+        val tokens =
+            TokenSet(
+                Provider.MuseWeb,
+                CredentialKind.WebSession,
+                "legacy-cookie",
+                null,
+                null,
+            )
         delegate.save(tokens.toCredential(legacyId), expectedRevision = null)
         val racingStore =
             object : TokenStore by delegate {
@@ -238,22 +260,31 @@ class ProviderAuthConnectorTest {
     @Test
     fun `linked credential removal rejects a credential claiming another parent`() = runTest {
         val store = InMemoryTokenStore()
-        val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), store)
         val namespace = LinkedCredentialNamespace("browser-session") { "$it#legacy-browser" }
-        val forged = TokenSet(
-            Provider.MuseWeb,
-            CredentialKind.WebSession,
-            "sibling-cookie",
-            null,
-            null,
-        ).toCredential(namespace.storageId("parent-a"))
-            .copy(accountId = namespace.storageId("parent-b"))
-        store.save(forged, expectedRevision = null)
+        val forged =
+            TokenSet(
+                    Provider.MuseWeb,
+                    CredentialKind.WebSession,
+                    "sibling-cookie",
+                    null,
+                    null,
+                )
+                .toCredential(namespace.storageId("parent-a"))
+                .copy(accountId = namespace.storageId("parent-b"))
+        // A store keys by the credential's own id, so only a tampered one can return this.
+        val tampered =
+            object : TokenStore by store {
+                override suspend fun load(accountId: String) = forged.takeIf {
+                    accountId == namespace.storageId("parent-a")
+                }
+
+                override suspend fun loadForSure(accountId: String) = load(accountId)
+            }
+        val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), tampered)
 
         assertFailsWith<IllegalArgumentException> {
             connector.removeLinked("parent-a", namespace)
         }
-        assertEquals("sibling-cookie", store.load(namespace.storageId("parent-a"))?.accessToken)
     }
 
     @Test
@@ -267,23 +298,34 @@ class ProviderAuthConnectorTest {
         }
         assertEquals(connector, registry.getById("muse-web"))
     }
+
     @Test
     fun `linked credential cannot claim a different parent account`() = runTest {
         val store = InMemoryTokenStore()
-        val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), store)
         val namespace = LinkedCredentialNamespace("browser-session") { "$it#legacy-browser" }
-        val forged = TokenSet(
-            Provider.MuseWeb,
-            CredentialKind.WebSession,
-            "sibling-cookie",
-            null,
-            null,
-        ).toCredential(namespace.storageId("parent-a")).copy(accountId = namespace.storageId("parent-b"))
-        store.save(forged, expectedRevision = null)
+        val forged =
+            TokenSet(
+                    Provider.MuseWeb,
+                    CredentialKind.WebSession,
+                    "sibling-cookie",
+                    null,
+                    null,
+                )
+                .toCredential(namespace.storageId("parent-a"))
+                .copy(accountId = namespace.storageId("parent-b"))
+        // A store keys by the credential's own id, so only a tampered one can return this.
+        val tampered =
+            object : TokenStore by store {
+                override suspend fun load(accountId: String) = forged.takeIf {
+                    accountId == namespace.storageId("parent-a")
+                }
+
+                override suspend fun loadForSure(accountId: String) = load(accountId)
+            }
+        val connector = ProviderAuthConnector(Provider.MuseWeb, AuthMethods(), tampered)
 
         assertFailsWith<IllegalArgumentException> {
             connector.restoreLinked("parent-a", namespace)
         }
     }
-
 }

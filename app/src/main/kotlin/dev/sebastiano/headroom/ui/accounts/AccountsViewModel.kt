@@ -3,13 +3,15 @@ package dev.sebastiano.headroom.ui.accounts
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.sebastiano.headroom.ExternalAccountsAccess
 import dev.sebastiano.headroom.model.AccountState
 import dev.sebastiano.headroom.model.ExternalAccountState
-import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.model.Provider
+import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.model.QuotaRepository
 import dev.sebastiano.headroom.signin.SignInController
 import dev.sebastiano.headroom.signin.SignInState
+import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,7 +21,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 /** One row of the accounts list. */
 @Immutable
@@ -38,8 +39,7 @@ data class AccountRow(
 }
 
 /** An installed external provider that can be connected from the account manager. */
-@Immutable
-data class ExternalProviderOption(val providerId: ProviderId, val displayName: String)
+@Immutable data class ExternalProviderOption(val providerId: ProviderId, val displayName: String)
 
 /** Where the accounts screen is: the list, the provider picker, or a sign-in step. */
 @Immutable
@@ -76,11 +76,7 @@ class AccountsViewModel(
     private val reorderAccounts: suspend (orderedIds: kotlin.collections.List<String>) -> Unit = {},
     /** Whether the accounts are on the user's hub. */
     isOnHub: Flow<Boolean> = flowOf(false),
-    private val externalAccountStates: StateFlow<List<ExternalAccountState>> = MutableStateFlow(emptyList()),
-    private val externalProviders: List<ExternalProviderOption> = emptyList(),
-    private val connectExternalAccount: suspend (ProviderId, String) -> Unit = { _, _ -> },
-    private val refreshExternalAccount: suspend (String) -> Unit = {},
-    private val removeExternalAccount: suspend (String) -> Unit = {},
+    private val external: ExternalAccountsAccess = ExternalAccountsAccess(),
 ) : ViewModel() {
     private val picking = MutableStateFlow(false)
 
@@ -96,28 +92,29 @@ class AccountsViewModel(
 
     private val builtInState =
         combine(rows, isDemo, picking, signInController.state, again) {
-                (accounts, onHub),
-                demo,
-                pick,
-                signIn,
-                againFor ->
-                AccountsUiState(accounts, demo, step(pick, signIn, againFor), onHub)
-            }
+            (accounts, onHub),
+            demo,
+            pick,
+            signIn,
+            againFor ->
+            AccountsUiState(accounts, demo, step(pick, signIn, againFor), onHub)
+        }
 
     val state: StateFlow<AccountsUiState> =
-        combine(builtInState, externalAccountStates) { builtIn, external ->
-            builtIn.copy(externalAccounts = external, externalProviders = externalProviders)
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(STOP_TIMEOUT),
-            AccountsUiState(
-                repository.accounts.value.map { it.toRow() },
-                isDemo = false,
-                step = step(picking.value, signInController.state.value, again.value),
-                externalAccounts = externalAccountStates.value,
-                externalProviders = externalProviders,
-            ),
-        )
+        combine(builtInState, external.states) { builtIn, states ->
+                builtIn.copy(externalAccounts = states, externalProviders = external.providers)
+            }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(STOP_TIMEOUT),
+                AccountsUiState(
+                    repository.accounts.value.map { it.toRow() },
+                    isDemo = false,
+                    step = step(picking.value, signInController.state.value, again.value),
+                    externalAccounts = external.states.value,
+                    externalProviders = external.providers,
+                ),
+            )
 
     fun rename(accountId: String, name: String) {
         viewModelScope.launch { renameAccount(accountId, name) }
@@ -139,16 +136,16 @@ class AccountsViewModel(
     /** Connects a new account through the generic external-provider lifecycle manager. */
     fun connectExternal(providerId: ProviderId) {
         viewModelScope.launch {
-            connectExternalAccount(providerId, UUID.randomUUID().toString())
+            external.connect(providerId, UUID.randomUUID().toString())
         }
     }
 
     fun refreshExternal(accountId: String) {
-        viewModelScope.launch { refreshExternalAccount(accountId) }
+        viewModelScope.launch { external.actions.refresh(accountId) }
     }
 
     fun removeExternal(accountId: String) {
-        viewModelScope.launch { removeExternalAccount(accountId) }
+        viewModelScope.launch { external.actions.remove(accountId) }
     }
 
     fun pickProvider(provider: Provider) {
@@ -192,23 +189,23 @@ class AccountsViewModel(
         again.value = null
     }
 
-    private fun step(picking: Boolean, signIn: SignInState, again: AccountRow?): AccountsStep =
-        when {
-            signIn != SignInState.Idle -> AccountsStep.SignIn(signIn, again)
-            picking -> AccountsStep.PickProvider
-            else -> AccountsStep.List
-        }
-
-    private fun AccountState.toRow() =
-        AccountRow(
-            account.id,
-            account.provider,
-            account.label,
-            snapshot?.planLabel,
-            account.nickname,
-        )
-
     private companion object {
         const val STOP_TIMEOUT = 5_000L
     }
 }
+
+private fun step(picking: Boolean, signIn: SignInState, again: AccountRow?): AccountsStep =
+    when {
+        signIn != SignInState.Idle -> AccountsStep.SignIn(signIn, again)
+        picking -> AccountsStep.PickProvider
+        else -> AccountsStep.List
+    }
+
+private fun AccountState.toRow() =
+    AccountRow(
+        account.id,
+        account.provider,
+        account.label,
+        snapshot?.planLabel,
+        account.nickname,
+    )

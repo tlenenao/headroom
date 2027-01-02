@@ -5,6 +5,7 @@ import dev.sebastiano.headroom.designsystem.PaceChipState
 import dev.sebastiano.headroom.model.AuthFailureReason
 import dev.sebastiano.headroom.model.ChartSummary
 import dev.sebastiano.headroom.model.CursorPrompt
+import dev.sebastiano.headroom.model.ExternalAccountState
 import dev.sebastiano.headroom.model.OverviewSort
 import dev.sebastiano.headroom.model.Provider
 import dev.sebastiano.headroom.model.QuotaBalance
@@ -12,7 +13,6 @@ import dev.sebastiano.headroom.model.QuotaDisplay
 import dev.sebastiano.headroom.model.QuotaErrorKind
 import dev.sebastiano.headroom.model.ResetBurst
 import dev.sebastiano.headroom.model.WindowKind
-import dev.sebastiano.headroom.model.ExternalAccountState
 import dev.sebastiano.headroom.model.WindowPart
 import dev.sebastiano.headroom.ui.detail.UsageHistoryModel
 import kotlin.time.Instant

@@ -6,7 +6,8 @@ import java.util.UUID
  * The security and isolation policy for one provider's consumer-web sign-in.
  *
  * A profile is scoped to a Headroom account, never merely to a provider. The provider may opt into
- * JavaScript for its first-party application, but navigation remains HTTPS-only and host-allowlisted.
+ * JavaScript for its first-party application, but navigation remains HTTPS-only and
+ * host-allowlisted.
  */
 internal data class ProviderWebSessionPolicy(
     val startUrl: String,
@@ -34,8 +35,7 @@ internal data class ProviderWebSessionPolicy(
                 ?.joinToString(separator = "") { byte ->
                     byte.toUByte().toString(16).padStart(2, '0')
                 }
-                ?.takeIf { it.isNotEmpty() }
-                ?: UUID.randomUUID().toString()
+                ?.takeIf { it.isNotEmpty() } ?: UUID.randomUUID().toString()
         return "$profilePrefix$suffix"
     }
 
@@ -43,7 +43,7 @@ internal data class ProviderWebSessionPolicy(
     fun allows(scheme: String?, host: String?, port: Int): Boolean {
         val normalizedHost = host?.lowercase() ?: return false
         return scheme == "https" &&
-            (port == -1 || port == 443) &&
+            (port == -1 || port == HTTPS_PORT) &&
             allowedHosts.any { allowed ->
                 val normalizedAllowed = allowed.lowercase()
                 normalizedHost == normalizedAllowed ||
@@ -51,6 +51,8 @@ internal data class ProviderWebSessionPolicy(
             }
     }
 }
+
+private const val HTTPS_PORT = 443
 
 /** First-party consumer Muse session; deliberately unrelated to Muse Code authentication. */
 internal val MUSE_WEB_SESSION_POLICY =

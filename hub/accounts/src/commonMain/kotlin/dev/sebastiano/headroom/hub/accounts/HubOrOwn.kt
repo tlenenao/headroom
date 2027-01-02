@@ -107,12 +107,17 @@ public class HubOrOwnAccounts(
         change { setAccountEnabled(accountId, enabled) }
     }
 
-    override suspend fun setDefaultAccount(provider: dev.sebastiano.headroom.model.Provider, accountId: String?) {
+    override suspend fun setDefaultAccount(
+        provider: dev.sebastiano.headroom.model.Provider,
+        accountId: String?,
+    ) {
         change { setDefaultAccount(provider, accountId) }
     }
 
-    override suspend fun selectAccount(provider: dev.sebastiano.headroom.model.Provider, accountId: String?): Account? =
-        now.selectAccount(provider, accountId)
+    override suspend fun selectAccount(
+        provider: dev.sebastiano.headroom.model.Provider,
+        accountId: String?,
+    ): Account? = now.selectAccount(provider, accountId)
 
     private suspend fun change(what: suspend AccountsRepository.() -> Unit) {
         if (hub.isOn) onHub(what) else own.what()

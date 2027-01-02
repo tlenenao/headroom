@@ -74,7 +74,7 @@ class MuseWebUsageReaderTest {
                         "e.A(42).then(({preloadSettingsData:e})=>e())" +
                             "},42,s=>{s.v(t=>Promise.all([\"static/chunks/settings.js\"]",
                     "/_next/static/chunks/settings.js" to action,
-                )
+                ),
             )
 
         assertIs<MuseWebResult.Success>(reader.read("a=1"))

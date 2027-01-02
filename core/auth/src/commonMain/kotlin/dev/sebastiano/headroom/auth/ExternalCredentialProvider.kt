@@ -37,25 +37,26 @@ public class ExternalCredentialProvider(
         accountId: String,
     ): ExternalStoredCredential =
         withCredentialLock(Key(providerId, accountId)) {
-            val current = store.load(providerId, accountId)
-                ?: throw AuthException.NotSignedIn(accountId)
+            val current =
+                store.load(providerId, accountId) ?: throw AuthException.NotSignedIn(accountId)
             requireIdentity(current, providerId, accountId)
-            if (!current.isExpired(clock.now())) return@withLock current
+            if (!current.isExpired(clock.now())) return@withCredentialLock current
 
-            val refresher = refreshers[providerId]
-                ?: throw AuthException.SignInExpired(accountId)
+            val refresher = refreshers[providerId] ?: throw AuthException.SignInExpired(accountId)
             if (current.refreshToken == null) throw AuthException.SignInExpired(accountId)
 
-            val refreshed = try {
-                refresher.refresh(current)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                // A different process/provider instance may have rotated the credential while
-                // this refresh failed. Prefer that newer valid record even for transport or
-                // unexpected provider failures; never swallow coroutine cancellation.
-                return@withLock newerValid(current, providerId, accountId) ?: throw failure
-            }
+            val refreshed =
+                try {
+                    refresher.refresh(current)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
+                    // A different process/provider instance may have rotated the credential while
+                    // this refresh failed. Prefer that newer valid record even for transport or
+                    // unexpected provider failures; never swallow coroutine cancellation.
+                    return@withCredentialLock newerValid(current, providerId, accountId)
+                        ?: throw failure
+                }
             requireIdentity(refreshed, providerId, accountId)
             store.save(refreshed.copy(revision = current.revision), current.revision)
                 ?: newerValid(current, providerId, accountId)
@@ -68,9 +69,10 @@ public class ExternalCredentialProvider(
     ): T {
         // Count both the active holder and queued callers. Removing an unused entry avoids
         // retaining one Mutex forever for every account ever seen by this process.
-        val entry = synchronized(mutexesLock) {
-            mutexes.getOrPut(key) { LockEntry() }.also { it.users++ }
-        }
+        val entry =
+            synchronized(mutexesLock) {
+                mutexes.getOrPut(key) { LockEntry() }.also { it.users++ }
+            }
         return try {
             entry.mutex.withLock { operation() }
         } finally {
@@ -88,8 +90,7 @@ public class ExternalCredentialProvider(
         providerId: ProviderId,
         accountId: String,
     ): ExternalStoredCredential? {
-        val latest = store.load(providerId, accountId)
-            ?: throw AuthException.NotSignedIn(accountId)
+        val latest = store.load(providerId, accountId) ?: throw AuthException.NotSignedIn(accountId)
         requireIdentity(latest, providerId, accountId)
         return latest.takeIf { it.revision != current.revision && !it.isExpired(clock.now()) }
     }

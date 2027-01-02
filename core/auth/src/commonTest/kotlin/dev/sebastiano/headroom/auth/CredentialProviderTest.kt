@@ -109,10 +109,11 @@ class CredentialProviderTest {
 
     @Test
     fun `an unreadable stored credential is not treated as a missing sign-in`() = runTest {
-        val unreadable = object : TokenStore by store {
-            override suspend fun loadForSure(accountId: String): StoredCredential? =
-                throw IOException("credential ciphertext cannot be read")
-        }
+        val unreadable =
+            object : TokenStore by store {
+                override suspend fun loadForSure(accountId: String): StoredCredential? =
+                    throw IOException("credential ciphertext cannot be read")
+            }
         val credentials = CredentialProvider(unreadable, emptyMap(), clock)
 
         assertFailsWith<IOException> {

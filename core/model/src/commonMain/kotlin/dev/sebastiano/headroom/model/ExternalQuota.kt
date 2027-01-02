@@ -25,7 +25,10 @@ public data class ExternalAccountState(
 /** Shared Room-backed quota/history surface for dynamically registered providers. */
 public interface ExternalQuotaRepository {
     public val accounts: StateFlow<List<ExternalAccountState>>
+
     public suspend fun storeSnapshot(snapshot: ExternalQuotaSnapshot)
+
     public suspend fun recordFailure(accountId: String, kind: QuotaErrorKind)
+
     public fun history(accountId: String, windowId: String): Flow<List<UsagePoint>>
 }

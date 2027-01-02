@@ -15,7 +15,8 @@ internal fun clearStaleProviderWebProfiles(profilePrefix: String) {
         !androidx.webkit.WebViewFeature.isFeatureSupported(
             androidx.webkit.WebViewFeature.MULTI_PROFILE,
         )
-    ) return
+    )
+        return
     val store = androidx.webkit.ProfileStore.getInstance()
     store.allProfileNames
         .filter { it.startsWith(profilePrefix) }

@@ -78,7 +78,8 @@ internal class HeadroomWorkerFactory(
         when (workerClassName) {
             ResetCheckWorker::class.java.name ->
                 ResetCheckWorker(appContext, workerParameters, resetChecker)
-            SyncWorker::class.java.name -> SyncWorker(appContext, workerParameters, repository, refreshExternalAccounts)
+            SyncWorker::class.java.name ->
+                SyncWorker(appContext, workerParameters, repository, refreshExternalAccounts)
             ResetReminderWorker::class.java.name ->
                 ResetReminderWorker(appContext, workerParameters, resetReminders)
             else -> null

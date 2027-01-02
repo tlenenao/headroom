@@ -26,7 +26,6 @@ public fun roomAccounts(
 public fun roomResetEvents(quotas: QuotaDao, clock: () -> Instant): ResetEventLog =
     RoomResetEventLog(quotas, clock)
 
-
 /** Persistent catalogue for providers installed dynamically at runtime. */
 public fun roomExternalAccounts(
     quotas: QuotaDao,

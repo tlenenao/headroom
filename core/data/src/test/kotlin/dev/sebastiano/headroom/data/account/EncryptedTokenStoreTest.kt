@@ -64,7 +64,8 @@ class EncryptedTokenStoreTest {
     fun `revision checked delete preserves a replacement credential`() = runTest {
         val store = EncryptedTokenStore(context, XorCipher)
         val first = store.save(credential(), expectedRevision = null)!!
-        val replacement = store.save(credential().copy(accessToken = "replacement"), first.revision)!!
+        val replacement =
+            store.save(credential().copy(accessToken = "replacement"), first.revision)!!
 
         assertFalse(store.delete("a1", first.revision))
         assertEquals(replacement, store.load("a1"))

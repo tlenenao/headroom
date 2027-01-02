@@ -1,9 +1,9 @@
 package dev.sebastiano.headroom.hub.server
 
 import dev.sebastiano.headroom.hub.protocol.AccountActivationChange
-import dev.sebastiano.headroom.hub.protocol.DefaultAccountChange
 import dev.sebastiano.headroom.hub.protocol.AccountChange
 import dev.sebastiano.headroom.hub.protocol.AccountOrder
+import dev.sebastiano.headroom.hub.protocol.DefaultAccountChange
 import dev.sebastiano.headroom.hub.protocol.HubJson
 import dev.sebastiano.headroom.hub.protocol.HubLivePaths
 import dev.sebastiano.headroom.hub.protocol.HubNoticePaths
@@ -71,7 +71,15 @@ class LiveApiTest {
             assertEquals("zai", account.provider)
             assertEquals(40.0, account.quota?.windows?.single()?.usedPercent)
             assertEquals(
-                setOf("refresh", "rename", "remove", "changeAccountActivation", "signInAgain", "useReset", "linkZCode"),
+                setOf(
+                    "refresh",
+                    "rename",
+                    "remove",
+                    "changeAccountActivation",
+                    "signInAgain",
+                    "useReset",
+                    "linkZCode",
+                ),
                 account.can,
             )
 
@@ -108,32 +116,70 @@ class LiveApiTest {
 
             assertEquals(
                 204,
-                owner.call(token, "PATCH", HubLivePaths.activation(account.id), json(AccountActivationChange(false))),
+                owner.call(
+                    token,
+                    "PATCH",
+                    HubLivePaths.activation(account.id),
+                    json(AccountActivationChange(false)),
+                ),
             )
-            val disabled = stream.next { it.accounts.singleOrNull()?.isEnabled == false }.accounts.single()
+            val disabled =
+                stream.next { it.accounts.singleOrNull()?.isEnabled == false }.accounts.single()
             assertFalse(disabled.isEnabled)
 
             assertEquals(
                 400,
-                owner.call(token, "PUT", HubLivePaths.DEFAULT_ACCOUNT, json(DefaultAccountChange("unknown", account.id))),
+                owner.call(
+                    token,
+                    "PUT",
+                    HubLivePaths.DEFAULT_ACCOUNT,
+                    json(DefaultAccountChange("unknown", account.id)),
+                ),
             )
             assertEquals(
                 204,
-                owner.call(token, "PATCH", HubLivePaths.activation(account.id), json(AccountActivationChange(true))),
+                owner.call(
+                    token,
+                    "PATCH",
+                    HubLivePaths.activation(account.id),
+                    json(AccountActivationChange(true)),
+                ),
             )
             stream.next { it.accounts.singleOrNull()?.isEnabled == true }
 
             assertEquals(
                 204,
-                owner.call(token, "PUT", HubLivePaths.DEFAULT_ACCOUNT, json(DefaultAccountChange("zai", account.id))),
+                owner.call(
+                    token,
+                    "PUT",
+                    HubLivePaths.DEFAULT_ACCOUNT,
+                    json(DefaultAccountChange("zai", account.id)),
+                ),
             )
-            assertTrue(stream.next { it.accounts.singleOrNull()?.isDefault == true }.accounts.single().isDefault)
+            assertTrue(
+                stream
+                    .next { it.accounts.singleOrNull()?.isDefault == true }
+                    .accounts
+                    .single()
+                    .isDefault,
+            )
 
             assertEquals(
                 204,
-                owner.call(token, "PUT", HubLivePaths.DEFAULT_ACCOUNT, json(DefaultAccountChange("zai", null))),
+                owner.call(
+                    token,
+                    "PUT",
+                    HubLivePaths.DEFAULT_ACCOUNT,
+                    json(DefaultAccountChange("zai", null)),
+                ),
             )
-            assertFalse(stream.next { it.accounts.singleOrNull()?.isDefault == false }.accounts.single().isDefault)
+            assertFalse(
+                stream
+                    .next { it.accounts.singleOrNull()?.isDefault == false }
+                    .accounts
+                    .single()
+                    .isDefault,
+            )
         }
     }
 

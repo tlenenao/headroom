@@ -5,11 +5,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.sqlite.SQLiteException
 import dev.sebastiano.headroom.data.db.HeadroomDatabase
 import dev.sebastiano.headroom.data.db.ResetEventEntity
-import dev.sebastiano.headroom.data.db.RoomQuotaRepository
 import dev.sebastiano.headroom.data.db.RoomExternalAccountsRepository
 import dev.sebastiano.headroom.data.db.RoomExternalQuotaRepository
-import dev.sebastiano.headroom.model.ExternalAccountsRepository
-import dev.sebastiano.headroom.model.ExternalQuotaRepository
+import dev.sebastiano.headroom.data.db.RoomQuotaRepository
 import dev.sebastiano.headroom.data.db.RoomResetEventLog
 import dev.sebastiano.headroom.data.db.UsagePointEntity
 import dev.sebastiano.headroom.data.prefs.DataStoreAlertPreferences
@@ -18,6 +16,8 @@ import dev.sebastiano.headroom.data.prefs.DataStoreSettingsRepository
 import dev.sebastiano.headroom.model.Account
 import dev.sebastiano.headroom.model.AlertPreferences
 import dev.sebastiano.headroom.model.AppSettings
+import dev.sebastiano.headroom.model.ExternalAccountsRepository
+import dev.sebastiano.headroom.model.ExternalQuotaRepository
 import dev.sebastiano.headroom.model.HistoryRetention
 import dev.sebastiano.headroom.model.PromptDismissals
 import dev.sebastiano.headroom.model.QuotaResult

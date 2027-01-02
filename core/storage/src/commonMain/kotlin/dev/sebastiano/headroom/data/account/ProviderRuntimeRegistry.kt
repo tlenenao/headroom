@@ -5,23 +5,23 @@ import dev.sebastiano.headroom.auth.AuthMethod
 import dev.sebastiano.headroom.auth.ExternalProviderAuthConnector
 import dev.sebastiano.headroom.auth.ExternalProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.ExternalStoredCredential
+import dev.sebastiano.headroom.auth.LinkedCredentialNamespace
 import dev.sebastiano.headroom.auth.ProviderAuthConnector
+import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.StoredCredential
 import dev.sebastiano.headroom.auth.TokenSet
-import dev.sebastiano.headroom.auth.LinkedCredentialNamespace
-import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.model.Provider
 import dev.sebastiano.headroom.model.ProviderId
-import dev.sebastiano.headroom.quota.ProviderConnectorMetadata
+import dev.sebastiano.headroom.model.QuotaErrorKind
 import dev.sebastiano.headroom.quota.ProviderAuthenticationMethod
+import dev.sebastiano.headroom.quota.ProviderConnectorMetadata
 import dev.sebastiano.headroom.quota.ProviderConnectorRegistry
-import dev.sebastiano.headroom.quota.QuotaFetcher
-import dev.sebastiano.headroom.quota.QuotaFetchers
+import dev.sebastiano.headroom.quota.ProviderCredentials
 import dev.sebastiano.headroom.quota.ProviderQuotaFetcher
 import dev.sebastiano.headroom.quota.ProviderQuotaFetcherRegistry
 import dev.sebastiano.headroom.quota.ProviderQuotaResult
-import dev.sebastiano.headroom.quota.ProviderCredentials
-import dev.sebastiano.headroom.model.QuotaErrorKind
+import dev.sebastiano.headroom.quota.QuotaFetcher
+import dev.sebastiano.headroom.quota.QuotaFetchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.io.IOException
 
@@ -30,7 +30,8 @@ import kotlinx.io.IOException
  * authentication/session lifecycle and quota reader without making either module depend on the
  * other. Account ids remain the isolation key for every credential operation.
  */
-public class ProviderRuntimeConnector internal constructor(
+public class ProviderRuntimeConnector
+internal constructor(
     public val auth: ProviderAuthConnector,
     public val quotaFetcher: QuotaFetcher,
 ) {
@@ -39,7 +40,9 @@ public class ProviderRuntimeConnector internal constructor(
     /** Starts the provider's actual local or remote sign-in flow. */
     public fun beginSignIn(remote: Boolean = false): AuthMethod = auth.beginSignIn(remote)
 
-    /** Saves credentials under this account id, preserving the store's compare-and-swap revision. */
+    /**
+     * Saves credentials under this account id, preserving the store's compare-and-swap revision.
+     */
     public suspend fun persist(
         accountId: String,
         tokens: TokenSet,
@@ -71,10 +74,10 @@ public class ProviderRuntimeConnector internal constructor(
     public suspend fun removeLinked(
         parentAccountId: String,
         namespace: LinkedCredentialNamespace,
-    ) = auth.removeLinked(parentAccountId, namespace)
+    ): Unit = auth.removeLinked(parentAccountId, namespace)
 
     /** Removes only this account's local credential; provider-side revocation is not implied. */
-    public suspend fun removeAccount(accountId: String) = auth.removeAccount(accountId)
+    public suspend fun removeAccount(accountId: String): Unit = auth.removeAccount(accountId)
 
     public val metadata: ProviderConnectorMetadata = auth.toConnectorMetadata()
 
@@ -85,10 +88,9 @@ public class ProviderRuntimeConnector internal constructor(
     }
 }
 
-/**
- * Complete runtime for an open-ended provider id, including authentication and quota execution.
- */
-public class ExternalProviderRuntimeConnector internal constructor(
+/** Complete runtime for an open-ended provider id, including authentication and quota execution. */
+public class ExternalProviderRuntimeConnector
+internal constructor(
     public val auth: ExternalProviderAuthConnector,
     public val quotaFetcher: ProviderQuotaFetcher,
 ) {
@@ -96,49 +98,56 @@ public class ExternalProviderRuntimeConnector internal constructor(
 
     public suspend fun signIn(accountId: String): ExternalStoredCredential = auth.signIn(accountId)
 
-    public suspend fun restore(accountId: String): ExternalStoredCredential? = auth.restore(accountId)
+    public suspend fun restore(accountId: String): ExternalStoredCredential? =
+        auth.restore(accountId)
 
-    public suspend fun validate(accountId: String): ExternalStoredCredential = auth.validate(accountId)
+    public suspend fun validate(accountId: String): ExternalStoredCredential =
+        auth.validate(accountId)
 
     public suspend fun removeAccount(accountId: String): Boolean = auth.removeAccount(accountId)
 
     /** Validates/refreshes this account before invoking its provider-specific quota reader. */
     public suspend fun fetchQuota(accountId: String): ProviderQuotaResult {
-        val credential = try {
-            auth.validate(accountId)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: AuthException) {
-            return ProviderQuotaResult.Failure(
-                kind = failure.toQuotaErrorKind(),
-                message = failure.message ?: "External provider authentication failed",
+        val credential =
+            try {
+                auth.validate(accountId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: AuthException) {
+                return ProviderQuotaResult.Failure(
+                    kind = failure.toQuotaErrorKind(),
+                    message = failure.message ?: "External provider authentication failed",
+                )
+            }
+        val credentials =
+            ProviderCredentials(
+                accessToken = credential.accessToken,
+                accountId = accountId,
+                baseUrl = credential.baseUrl,
+                idToken = credential.idToken,
+                refreshToken = credential.refreshToken,
+                providerAccountId = credential.providerAccountId,
             )
-        }
-        val credentials = ProviderCredentials(
-            accessToken = credential.accessToken,
-            accountId = accountId,
-            baseUrl = credential.baseUrl,
-            idToken = credential.idToken,
-            refreshToken = credential.refreshToken,
-            providerAccountId = credential.providerAccountId,
-        )
-        val result = try {
-            quotaFetcher.fetch(credentials)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: AuthException) {
-            return ProviderQuotaResult.Failure(
-                kind = failure.toQuotaErrorKind(),
-                message = failure.message ?: "External provider quota authentication failed",
-            )
-        } catch (failure: IOException) {
-            return ProviderQuotaResult.Failure(
-                kind = QuotaErrorKind.Network,
-                message = failure.message ?: "External provider quota request failed",
-            )
-        }
+        val result =
+            try {
+                quotaFetcher.fetch(credentials)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: AuthException) {
+                return ProviderQuotaResult.Failure(
+                    kind = failure.toUsageErrorKind(),
+                    message = failure.message ?: "External provider quota authentication failed",
+                )
+            } catch (failure: IOException) {
+                return ProviderQuotaResult.Failure(
+                    kind = QuotaErrorKind.Network,
+                    message = failure.message ?: "External provider quota request failed",
+                )
+            }
         if (result is ProviderQuotaResult.Success) {
-            require(result.snapshot.providerId == providerId && result.snapshot.accountId == accountId) {
+            require(
+                result.snapshot.providerId == providerId && result.snapshot.accountId == accountId,
+            ) {
                 "External quota fetcher returned a snapshot for a different provider account"
             }
         }
@@ -158,8 +167,8 @@ public class ExternalProviderRuntimeConnector internal constructor(
 /**
  * Point-in-time registration state for one provider runtime.
  *
- * This reports connector installation only; it deliberately does not imply that credentials
- * are valid, a provider is reachable, or a quota request would succeed.
+ * This reports connector installation only; it deliberately does not imply that credentials are
+ * valid, a provider is reachable, or a quota request would succeed.
  */
 public data class ProviderRuntimeAvailability(
     public val providerId: String,
@@ -174,8 +183,8 @@ public data class ProviderRuntimeAvailability(
 /**
  * Public, non-secret description of an installed provider runtime.
  *
- * The descriptor is assembled from the registered authentication connector and quota fetcher.
- * It describes implementation availability, not account sign-in state or provider reachability.
+ * The descriptor is assembled from the registered authentication connector and quota fetcher. It
+ * describes implementation availability, not account sign-in state or provider reachability.
  */
 public data class ProviderRuntimeDescriptor(
     public val metadata: ProviderConnectorMetadata,
@@ -183,17 +192,20 @@ public data class ProviderRuntimeDescriptor(
 )
 
 /**
- * Application-level connector registry. It composes the existing auth and quota registries into
- * one provider-indexed runtime surface while preserving their independent implementations.
+ * Application-level connector registry. It composes the existing auth and quota registries into one
+ * provider-indexed runtime surface while preserving their independent implementations.
  *
- * A runtime connector is published only when both real capabilities exist. This prevents a
- * provider from appearing operational merely because one half (sign-in or quota) was registered.
+ * A runtime connector is published only when both real capabilities exist. This prevents a provider
+ * from appearing operational merely because one half (sign-in or quota) was registered.
  */
+// One facade over the auth and quota registries, with id overloads.
+@Suppress("TooManyFunctions")
 public class ProviderRuntimeRegistry(
     authConnectors: ProviderAuthConnectorRegistry,
-    quotaFetchers: QuotaFetchers,
+    private val quotaFetchers: QuotaFetchers,
     externalQuotaFetchers: ProviderQuotaFetcherRegistry = ProviderQuotaFetcherRegistry(),
-    externalAuthConnectors: ExternalProviderAuthConnectorRegistry = ExternalProviderAuthConnectorRegistry(),
+    externalAuthConnectors: ExternalProviderAuthConnectorRegistry =
+        ExternalProviderAuthConnectorRegistry(),
 ) {
     /** The underlying auth registry, shared by sign-in and account session operations. */
     public val authentication: ProviderAuthConnectorRegistry = authConnectors
@@ -205,9 +217,12 @@ public class ProviderRuntimeRegistry(
     public val externalQuotas: ProviderQuotaFetcherRegistry = externalQuotaFetchers
 
     /** Open-ended provider authentication connectors, independent of the built-in enum. */
-    public val externalAuthentication: ExternalProviderAuthConnectorRegistry = externalAuthConnectors
+    public val externalAuthentication: ExternalProviderAuthConnectorRegistry =
+        externalAuthConnectors
 
-    /** Returns a complete external runtime only when both authentication and quota are installed. */
+    /**
+     * Returns a complete external runtime only when both authentication and quota are installed.
+     */
     public fun getExternalRuntimeById(providerId: ProviderId): ExternalProviderRuntimeConnector? {
         val auth = externalAuthentication.get(providerId) ?: return null
         val quota = externalQuotas.get(providerId) ?: return null
@@ -231,7 +246,9 @@ public class ProviderRuntimeRegistry(
         externalQuotas.register(quotaFetcher)
         try {
             externalAuthentication.register(auth)
-        } catch (failure: Throwable) {
+        } catch (
+            // Undoes a half installation whatever failed, then rethrows.
+            @Suppress("TooGenericExceptionCaught") failure: Throwable,) {
             externalQuotas.unregister(auth.providerId)
             throw failure
         }
@@ -243,14 +260,15 @@ public class ProviderRuntimeRegistry(
 
     /**
      * Resolves the current registrations on every lookup. Auth and quota connectors may be
-     * registered in either order during application startup; a runtime is exposed only after
-     * both halves exist. Keeping references to the registries (rather than a startup snapshot)
-     * means late provider installation is immediately visible to every consumer of this runtime.
+     * registered in either order during application startup; a runtime is exposed only after both
+     * halves exist. Keeping references to the registries (rather than a startup snapshot) means
+     * late provider installation is immediately visible to every consumer of this runtime.
      */
     public operator fun get(provider: Provider): ProviderRuntimeConnector {
         val auth = authentication.get(provider)
-        val quota = quotas.getOrNull(provider)
-            ?: throw NoSuchElementException("No quota connector for ${provider.id}")
+        val quota =
+            quotas.getOrNull(provider)
+                ?: throw NoSuchElementException("No quota connector for ${provider.id}")
         return ProviderRuntimeConnector(auth, quota.quotaFetcher)
     }
 
@@ -276,9 +294,12 @@ public class ProviderRuntimeRegistry(
     public fun availability(providerId: String): ProviderRuntimeAvailability =
         ProviderRuntimeAvailability(
             providerId = providerId,
-            hasAuthentication = authentication.getById(providerId) != null ||
-                ProviderId.parseOrNull(providerId)?.let { externalAuthentication.get(it) } != null,
-            hasQuota = quotas.getById(providerId) != null || externalQuotas.getById(providerId) != null,
+            hasAuthentication =
+                authentication.getById(providerId) != null ||
+                    ProviderId.parseOrNull(providerId)?.let { externalAuthentication.get(it) } !=
+                        null,
+            hasQuota =
+                quotas.getById(providerId) != null || externalQuotas.getById(providerId) != null,
         )
 
     /** Typed availability lookup; unknown but valid ids are reported as unavailable. */
@@ -287,9 +308,13 @@ public class ProviderRuntimeRegistry(
 
     /** Returns availability for every id present in either underlying registry. */
     public fun availability(): List<ProviderRuntimeAvailability> {
-        val ids = (authentication.all().map { it.provider.id } + externalAuthentication.all().map { it.providerId.value } + quotas.all().map { it.metadata.id } + externalQuotas.all().map { it.providerId.value })
-            .distinct()
-            .sorted()
+        val ids =
+            (authentication.all().map { it.provider.id } +
+                    externalAuthentication.all().map { it.providerId.value } +
+                    quotas.all().map { it.metadata.id } +
+                    externalQuotas.all().map { it.providerId.value })
+                .distinct()
+                .sorted()
         return ids.map(::availability)
     }
 
@@ -306,8 +331,8 @@ public class ProviderRuntimeRegistry(
      *
      * Validation is deliberately performed before either registry is mutated, so duplicate
      * providers, mismatched auth/quota pairs, and collisions with existing registrations cannot
-     * leave a partially installed batch. If an unexpected registration failure occurs, only
-     * entries installed by this invocation are rolled back.
+     * leave a partially installed batch. If an unexpected registration failure occurs, only entries
+     * installed by this invocation are rolled back.
      */
     public fun registerAll(connectors: List<Pair<ProviderAuthConnector, QuotaFetcher>>) {
         if (connectors.isEmpty()) return
@@ -339,7 +364,9 @@ public class ProviderRuntimeRegistry(
                 authentication.register(auth)
                 installedAuthIds += auth.provider.id
             }
-        } catch (failure: Throwable) {
+        } catch (
+            // Undoes a half installation whatever failed, then rethrows.
+            @Suppress("TooGenericExceptionCaught") failure: Throwable,) {
             installedAuthIds.asReversed().forEach(authentication::unregister)
             installedQuotaIds.asReversed().forEach(quotaFetchers::unregister)
             throw failure
@@ -350,8 +377,8 @@ public class ProviderRuntimeRegistry(
      * Replaces a provider's operational connectors without touching its persisted credentials.
      *
      * A half-installed runtime is rejected rather than silently discarding an independently
-     * registered capability. If installation fails, the previous complete runtime is restored.
-     * The returned runtime is the one that was active before replacement, or null on first install.
+     * registered capability. If installation fails, the previous complete runtime is restored. The
+     * returned runtime is the one that was active before replacement, or null on first install.
      */
     public fun replace(
         auth: ProviderAuthConnector,
@@ -366,11 +393,12 @@ public class ProviderRuntimeRegistry(
         require((previousAuth == null) == (previousQuota == null)) {
             "Cannot replace incomplete provider runtime $id"
         }
-        val previous = if (previousAuth != null && previousQuota != null) {
-            ProviderRuntimeConnector(previousAuth, previousQuota)
-        } else {
-            null
-        }
+        val previous =
+            if (previousAuth != null && previousQuota != null) {
+                ProviderRuntimeConnector(previousAuth, previousQuota)
+            } else {
+                null
+            }
 
         if (previous != null) {
             authentication.unregister(id)
@@ -378,7 +406,9 @@ public class ProviderRuntimeRegistry(
         }
         try {
             register(auth, quotaFetcher)
-        } catch (failure: Throwable) {
+        } catch (
+            // Undoes a half installation whatever failed, then rethrows.
+            @Suppress("TooGenericExceptionCaught") failure: Throwable,) {
             // register() rolls back its own partial installation. Restore the prior pair only
             // after confirming no replacement half remains.
             authentication.unregister(id)
@@ -395,8 +425,8 @@ public class ProviderRuntimeRegistry(
      * Replaces several provider runtimes as one validated lifecycle operation.
      *
      * Every requested pair is validated before existing registrations are touched. Existing
-     * runtimes must be complete; partial registrations are rejected to avoid silently discarding
-     * a capability installed by another subsystem. Persisted credentials are never modified.
+     * runtimes must be complete; partial registrations are rejected to avoid silently discarding a
+     * capability installed by another subsystem. Persisted credentials are never modified.
      *
      * Returns the previous complete runtimes in the same order as [connectors], using null for
      * providers that were not previously registered.
@@ -436,7 +466,9 @@ public class ProviderRuntimeRegistry(
         }
         try {
             registerAll(connectors)
-        } catch (failure: Throwable) {
+        } catch (
+            // Undoes a half installation whatever failed, then rethrows.
+            @Suppress("TooGenericExceptionCaught") failure: Throwable,) {
             // Remove any replacement halves before restoring the previous complete set.
             connectors.forEach { (auth, _) ->
                 authentication.unregister(auth.provider.id)
@@ -456,8 +488,8 @@ public class ProviderRuntimeRegistry(
      * Results preserve the caller's order and contain null for providers that were not installed.
      * Persisted credentials are deliberately retained for later reinstallation.
      *
-     * This synchronous operation does not lock the independently exposed registries. Callers
-     * must serialize concurrent registry mutations.
+     * This synchronous operation does not lock the independently exposed registries. Callers must
+     * serialize concurrent registry mutations.
      */
     public fun unregisterAll(providerIds: List<String>): List<ProviderRuntimeConnector?> {
         if (providerIds.isEmpty()) return emptyList()
@@ -500,8 +532,8 @@ public class ProviderRuntimeRegistry(
     /**
      * Describes one installed provider without exposing connector instances or credentials.
      *
-     * Returns null when neither capability is registered. A partially installed provider is
-     * still described so callers can explain which capability is missing.
+     * Returns null when neither capability is registered. A partially installed provider is still
+     * described so callers can explain which capability is missing.
      */
     public fun descriptor(providerId: String): ProviderRuntimeDescriptor? {
         val auth = authentication.getById(providerId)
@@ -509,20 +541,26 @@ public class ProviderRuntimeRegistry(
         val externalId = ProviderId.parseOrNull(providerId)
         val externalQuota = externalId?.let(externalQuotas::get)
         val externalAuth = externalId?.let(externalAuthentication::get)
-        if (auth == null && quota == null && externalQuota == null && externalAuth == null) return null
-        val metadata = auth?.toConnectorMetadata() ?: quota?.metadata ?: externalAuth?.let {
-            ProviderConnectorMetadata(
-                id = it.providerId.value,
-                displayName = it.displayName,
-                authenticationMethods = emptySet(),
-            )
-        } ?: externalQuota?.let {
-            ProviderConnectorMetadata(
-                id = it.providerId.value,
-                displayName = it.providerId.value,
-                authenticationMethods = emptySet(),
-            )
-        } ?: return null
+        if (auth == null && quota == null && externalQuota == null && externalAuth == null)
+            return null
+        val metadata =
+            auth?.toConnectorMetadata()
+                ?: quota?.metadata
+                ?: externalAuth?.let {
+                    ProviderConnectorMetadata(
+                        id = it.providerId.value,
+                        displayName = it.displayName,
+                        authenticationMethods = emptySet(),
+                    )
+                }
+                ?: externalQuota?.let {
+                    ProviderConnectorMetadata(
+                        id = it.providerId.value,
+                        displayName = it.providerId.value,
+                        authenticationMethods = emptySet(),
+                    )
+                }
+                ?: return null
         return ProviderRuntimeDescriptor(metadata, availability(providerId))
     }
 
@@ -532,7 +570,10 @@ public class ProviderRuntimeRegistry(
 
     /** Returns descriptors for all registered ids, including incomplete installations. */
     public fun descriptors(): List<ProviderRuntimeDescriptor> =
-        (authentication.all().map { it.provider.id } + externalAuthentication.all().map { it.providerId.value } + quotas.all().map { it.metadata.id } + externalQuotas.all().map { it.providerId.value })
+        (authentication.all().map { it.provider.id } +
+                externalAuthentication.all().map { it.providerId.value } +
+                quotas.all().map { it.metadata.id } +
+                externalQuotas.all().map { it.providerId.value })
             .distinct()
             .sorted()
             .mapNotNull(::descriptor)
@@ -555,7 +596,6 @@ public class ProviderRuntimeRegistry(
         }
     }
 }
-
 
 /** Keeps the public runtime metadata identical wherever auth-backed metadata is exposed. */
 private fun ProviderAuthConnector.toConnectorMetadata(): ProviderConnectorMetadata =
@@ -581,16 +621,24 @@ private fun ProviderAuthConnector.toConnectorMetadata(): ProviderConnectorMetada
             },
     )
 
+private const val HTTP_FORBIDDEN = 403
+private const val HTTP_TOO_MANY_REQUESTS = 429
+
+/** From the usage endpoint, unlike the token endpoint, 403 means no access. */
+private fun AuthException.toUsageErrorKind(): QuotaErrorKind =
+    if (this is AuthException.Rejected && status == HTTP_FORBIDDEN) QuotaErrorKind.Access
+    else toQuotaErrorKind()
 
 private fun AuthException.toQuotaErrorKind(): QuotaErrorKind =
     when (this) {
         is AuthException.Network -> QuotaErrorKind.Network
         is AuthException.InvalidResponse -> QuotaErrorKind.Parse
-        is AuthException.Rejected -> when {
-            status == 429 -> QuotaErrorKind.RateLimited
-            requiresSignIn -> QuotaErrorKind.Auth
-            else -> QuotaErrorKind.Access
-        }
+        is AuthException.Rejected ->
+            when {
+                status == HTTP_TOO_MANY_REQUESTS -> QuotaErrorKind.RateLimited
+                requiresSignIn -> QuotaErrorKind.Auth
+                else -> QuotaErrorKind.Access
+            }
         is AuthException.SignInExpired,
         is AuthException.NotSignedIn,
         is AuthException.SignInFailed,

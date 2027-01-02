@@ -33,9 +33,6 @@ import dev.sebastiano.headroom.hub.client.HubController
 import dev.sebastiano.headroom.island.ResetIslandAccess
 import dev.sebastiano.headroom.model.AlertPreferences
 import dev.sebastiano.headroom.model.FakeQuotaRepository
-import dev.sebastiano.headroom.model.ExternalAccountState
-import dev.sebastiano.headroom.model.UsagePoint
-import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.model.InMemorySettingsRepository
 import dev.sebastiano.headroom.model.NoResets
 import dev.sebastiano.headroom.model.PromptDismissals
@@ -57,7 +54,6 @@ import dev.sebastiano.headroom.tile.StatusBarTileAdder
 import dev.sebastiano.headroom.tile.TileAdder
 import dev.sebastiano.headroom.tile.TileSettings
 import dev.sebastiano.headroom.ui.accounts.AccountsViewModel
-import dev.sebastiano.headroom.ui.accounts.ExternalProviderOption
 import dev.sebastiano.headroom.ui.home.HomeViewModel
 import dev.sebastiano.headroom.ui.settings.SettingsViewModel
 import dev.sebastiano.headroom.ui.stats.StatsViewModel
@@ -76,7 +72,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
@@ -160,21 +155,7 @@ class AppGraph(
     val updateHub: () -> Unit = {},
     /** Whether the accounts are on the user's hub, for all their devices. */
     private val isOnHub: Flow<Boolean> = flowOf(false),
-    /** Dynamically registered provider accounts, kept separate from built-in Provider values. */
-    val externalAccountStates: StateFlow<List<ExternalAccountState>> = MutableStateFlow(emptyList()),
-    val externalProviders: List<ExternalProviderOption> = emptyList(),
-    /** Starts OAuth for a dynamically registered provider account. */
-    val connectExternalAccount: suspend (ProviderId, String) -> Unit = { _, _ -> },
-    /** Refreshes or permanently removes a dynamically registered provider account. */
-    val refreshExternalAccount: suspend (String) -> Unit = {},
-    val removeExternalAccount: suspend (String) -> Unit = {},
-    /** Re-runs OAuth or the provider's configured sign-in flow for an existing account. */
-    val reconnectExternalAccount: suspend (String) -> Unit = {},
-    /** Enables or disables a persisted external account without deleting its credential. */
-    val setExternalAccountEnabled: suspend (String, Boolean) -> Unit = { _, _ -> },
-    val renameExternalAccount: suspend (String, String?) -> Unit = { _, _ -> },
-    /** Reads persisted usage history for an external account/window pair. */
-    val externalQuotaHistory: (String, String) -> Flow<List<UsagePoint>> = { _, _ -> flowOf(emptyList()) },
+    val external: ExternalAccountsAccess = ExternalAccountsAccess(),
 ) {
     /** The resets of every account, read through the reset provider. */
     val resets: ResetCenter =
@@ -198,8 +179,9 @@ class AppGraph(
                 resetHistory = resetHistory,
                 tickInterval = tickInterval,
                 savedStateHandle = createSavedStateHandle(),
-                externalAccountStates = externalAccountStates,
-                externalProviderNames = externalProviders.associate { it.providerId.value to it.displayName },
+                externalAccountStates = external.states,
+                externalProviderNames =
+                    external.providers.associate { it.providerId.value to it.displayName },
                 quotaDisplay = settings.settings.map { it.quotaDisplay }.distinctUntilChanged(),
                 overviewSort = settings.settings.map { it.overviewSort }.distinctUntilChanged(),
                 saveOverviewSort = settings::setOverviewSort,
@@ -239,11 +221,7 @@ class AppGraph(
                 removeAccount = removeAccount,
                 reorderAccounts = reorderAccounts,
                 isOnHub = isOnHub,
-                externalAccountStates = externalAccountStates,
-                externalProviders = externalProviders,
-                connectExternalAccount = connectExternalAccount,
-                refreshExternalAccount = refreshExternalAccount,
-                removeExternalAccount = removeExternalAccount,
+                external = external,
             )
         }
     }
@@ -290,14 +268,7 @@ class AppGraph(
                     hasHub = { data?.hub?.accounts?.isOn == true },
                     hubChanges = isOnHub,
                 )
-            // The app's task is under the browser tab, so this start is allowed; MainActivity is
-            // singleTask, so it clears the tab above it.
-            val bringAppToFront = {
-                context.startActivity(
-                    Intent(context, MainActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            }
+            val bringAppToFront = { bringToFront(context) }
             val steps = data?.let {
                 AuthSignInSteps(
                     it.authMethods,
@@ -377,37 +348,15 @@ class AppGraph(
                 confirmResets = { ids -> data?.hub?.confirmResets(ids) },
                 updateHub = { data?.hub?.link?.updating?.start() },
                 isOnHub = isOnHub,
-                externalAccountStates = data?.externalAccountStates ?: MutableStateFlow(emptyList()),
-                externalProviders = data?.providerRuntime?.allExternal()?.map { ExternalProviderOption(it.providerId, it.metadata.displayName) }.orEmpty(),
-                connectExternalAccount = { providerId, accountId ->
-                    val manager = data?.externalAccounts
-                        ?: error("External account sign-in is unavailable")
-                    manager.signIn(providerId, accountId)
-                    // Populate the newly connected account immediately; failures are persisted
-                    // in ExternalAccountState and can be retried from the account row.
-                    manager.refresh(accountId)
-                },
-                refreshExternalAccount = { accountId ->
-                    data?.externalAccounts?.refresh(accountId)
-                        ?: error("External account refresh is unavailable")
-                },
-                removeExternalAccount = { accountId -> data?.externalAccounts?.removeAccount(accountId) },
-                reconnectExternalAccount = { accountId ->
-                    data?.externalAccounts?.reconnect(accountId)
-                        ?: error("External account re-authentication is unavailable")
-                    Unit
-                },
-                setExternalAccountEnabled = { accountId, enabled ->
-                    data?.externalAccounts?.setAccountEnabled(accountId, enabled)
-                        ?: error("External account management is unavailable")
-                },
-                renameExternalAccount = { accountId, nickname ->
-                    data?.externalAccounts?.renameAccount(accountId, nickname)
-                        ?: error("External account management is unavailable")
-                },
-                externalQuotaHistory = { accountId, windowId ->
-                    data?.externalQuotaHistory(accountId, windowId) ?: flowOf(emptyList())
-                },
+                external = ExternalAccountsAccess.of(data),
+            )
+        }
+
+        private fun bringToFront(context: Context) {
+            // The app's task is under the browser tab, so this start is allowed; MainActivity is
+            // singleTask, so it clears the tab above it.
+            context.startActivity(
+                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }
 

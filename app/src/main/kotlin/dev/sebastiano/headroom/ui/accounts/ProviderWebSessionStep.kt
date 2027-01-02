@@ -22,8 +22,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
@@ -33,16 +33,15 @@ import androidx.webkit.WebViewFeature
  * Configurable consumer-web sign-in surface. Every account receives its own AndroidX WebView
  * profile; the extracted session is handed to the caller for encrypted persistence.
  *
- * The component deliberately exposes no JavaScript bridge and never accepts SSL exceptions.
- * Devices without AndroidX WebKit's multi-profile runtime feature get a manual cookie fallback;
- * they never silently use the shared default WebView profile.
+ * The component deliberately exposes no JavaScript bridge and never accepts SSL exceptions. Devices
+ * without AndroidX WebKit's multi-profile runtime feature get a manual cookie fallback; they never
+ * silently use the shared default WebView profile.
  */
 @SuppressLint("RequiresFeature")
 @Composable
 internal fun ProviderWebSessionStep(
     policy: ProviderWebSessionPolicy,
     accountId: String?,
-    modifier: Modifier = Modifier,
     body: String,
     submitLabel: String,
     invalidSessionMessage: String,
@@ -51,11 +50,13 @@ internal fun ProviderWebSessionStep(
     manualCookieLabel: String,
     manualSubmitLabel: String,
     manualRejectedMessage: String,
-    validateSession: (String) -> Boolean = { it.isNotBlank() },
     onSession: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    validateSession: (String) -> Boolean = { it.isNotBlank() },
 ) {
-    val supportsMultiProfile =
-        remember { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }
+    val supportsMultiProfile = remember {
+        WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+    }
     if (!supportsMultiProfile) {
         var manualCookie by remember(accountId) { mutableStateOf("") }
         Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -175,9 +176,13 @@ internal fun ProviderWebSessionStep(
             Button(
                 onClick = {
                     val cookie =
-                        webView?.let {
-                            WebViewCompat.getProfile(it).cookieManager.getCookie(policy.startUrl)
-                        }.orEmpty()
+                        webView
+                            ?.let {
+                                WebViewCompat.getProfile(it)
+                                    .cookieManager
+                                    .getCookie(policy.startUrl)
+                            }
+                            .orEmpty()
                     if (validateSession(cookie)) onSession(cookie)
                 },
                 modifier = Modifier.fillMaxWidth(),

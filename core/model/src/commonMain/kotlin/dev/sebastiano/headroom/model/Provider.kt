@@ -1,5 +1,7 @@
 package dev.sebastiano.headroom.model
 
+import kotlin.jvm.JvmInline
+
 /** A subscription service whose limits Headroom can read. */
 public enum class Provider(public val id: String, public val displayName: String) {
     Claude("claude", "Claude"),
@@ -31,12 +33,11 @@ public enum class Provider(public val id: String, public val displayName: String
     }
 }
 
-
 /**
  * Validated, stable identity for a provider, independent of the built-in provider catalogue.
  *
- * The value is the persisted connector id (for example `claude` or `muse-web`). Keeping this
- * as a distinct type prevents display names and enum ordinals from becoming routing identities.
+ * The value is the persisted connector id (for example `claude` or `muse-web`). Keeping this as a
+ * distinct type prevents display names and enum ordinals from becoming routing identities.
  */
 @JvmInline
 public value class ProviderId(public val value: String) {

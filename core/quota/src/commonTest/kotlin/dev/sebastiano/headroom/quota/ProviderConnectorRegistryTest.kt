@@ -81,11 +81,12 @@ class ProviderConnectorRegistryTest {
         id: String = provider.id,
         fetcherProvider: Provider = provider,
     ) : ProviderConnector {
-        override val metadata = ProviderConnectorMetadata(
-            id = id,
-            displayName = provider.displayName,
-            authenticationMethods = setOf(ProviderAuthenticationMethod.WebSession),
-        )
+        override val metadata =
+            ProviderConnectorMetadata(
+                id = id,
+                displayName = provider.displayName,
+                authenticationMethods = setOf(ProviderAuthenticationMethod.WebSession),
+            )
         override val quotaFetcher: QuotaFetcher = TestFetcher(fetcherProvider)
     }
 

@@ -57,8 +57,8 @@ public fun interface ExternalProviderCredentialsResolver {
 
 /**
  * Registry for open-ended quota fetchers. Built-in [QuotaFetcher] implementations remain supported
- * by [QuotaFetchers]; this registry is the execution surface for providers whose ids are not in
- * the built-in catalogue.
+ * by [QuotaFetchers]; this registry is the execution surface for providers whose ids are not in the
+ * built-in catalogue.
  */
 public class ProviderQuotaFetcherRegistry(
     fetchers: List<ProviderQuotaFetcher> = emptyList(),

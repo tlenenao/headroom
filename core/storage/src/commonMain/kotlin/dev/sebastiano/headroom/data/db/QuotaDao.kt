@@ -33,8 +33,7 @@ public interface QuotaDao : UsageHistoryQueries, ResetEventQueries {
         deleteAccountRow(id)
     }
 
-    @Query("DELETE FROM accounts WHERE id = :id")
-    public suspend fun deleteAccountRow(id: String)
+    @Query("DELETE FROM accounts WHERE id = :id") public suspend fun deleteAccountRow(id: String)
 
     @Query("DELETE FROM usage_points WHERE accountId = :accountId")
     public suspend fun deleteUsagePointsForAccount(accountId: String)

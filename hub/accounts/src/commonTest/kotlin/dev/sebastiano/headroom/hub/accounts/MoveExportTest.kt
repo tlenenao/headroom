@@ -16,6 +16,7 @@ import dev.sebastiano.headroom.hub.protocol.MoveRequest
 import dev.sebastiano.headroom.hub.protocol.MovedAttempt
 import dev.sebastiano.headroom.hub.protocol.MovedEvent
 import dev.sebastiano.headroom.hub.protocol.MovedPoint
+import dev.sebastiano.headroom.hub.protocol.MovedSignIn
 import dev.sebastiano.headroom.hub.protocol.SignInRequest
 import dev.sebastiano.headroom.model.Account
 import dev.sebastiano.headroom.model.Provider
@@ -87,10 +88,14 @@ class MoveExportTest {
             expectedRevision = null,
         )
 
-        val moved = export.of(
-            listOf(Account("muse-web-account", Provider.MuseWeb, "muse@example.com", null)),
-            emptyList(),
-        ).accounts.single()
+        val moved =
+            export
+                .of(
+                    listOf(Account("muse-web-account", Provider.MuseWeb, "muse@example.com", null)),
+                    emptyList(),
+                )
+                .accounts
+                .single()
 
         assertEquals(MovedSignIn.WEB_SESSION, moved.signIn.kind)
         assertEquals("session-cookie", moved.signIn.accessToken)

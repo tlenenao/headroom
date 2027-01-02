@@ -27,38 +27,48 @@ public class RoomExternalQuotaRepository(
     private val retention: suspend () -> HistoryRetention = { HistoryRetention.LongTerm },
 ) : ExternalQuotaRepository {
     override val accounts: StateFlow<List<ExternalAccountState>> =
-        dao.observeAccounts().map { rows ->
-            rows.mapNotNull { row ->
-                val providerId = dev.sebastiano.headroom.model.ProviderId.parseOrNull(row.account.provider)
-                    ?: return@mapNotNull null
-                if (Provider.fromId(providerId.value) != null) return@mapNotNull null
-                val account = ExternalAccount(
-                    id = row.account.id,
-                    providerId = providerId,
-                    label = row.account.label,
-                    nickname = row.account.nickname,
-                    isEnabled = row.account.isEnabled,
-                    isDefault = row.account.isDefault,
-                )
-                val snapshot = row.account.fetchedAtEpochMs?.let { fetchedAt ->
-                    ExternalQuotaSnapshot(
-                        providerId = providerId,
-                        accountId = row.account.id,
-                        planLabel = row.account.planLabel,
-                        windows = row.windows.sortedBy { it.position }.map { it.toDomain() },
-                        fetchedAt = Instant.fromEpochMilliseconds(fetchedAt),
-                        balance = row.account.balanceAmount?.let {
-                            dev.sebastiano.headroom.model.QuotaBalance(it, row.account.balanceUnit.orEmpty())
-                        },
+        dao.observeAccounts()
+            .map { rows ->
+                rows.mapNotNull { row ->
+                    val providerId =
+                        dev.sebastiano.headroom.model.ProviderId.parseOrNull(row.account.provider)
+                            ?: return@mapNotNull null
+                    if (Provider.fromId(providerId.value) != null) return@mapNotNull null
+                    val account =
+                        ExternalAccount(
+                            id = row.account.id,
+                            providerId = providerId,
+                            label = row.account.label,
+                            nickname = row.account.nickname,
+                            isEnabled = row.account.isEnabled,
+                            isDefault = row.account.isDefault,
+                        )
+                    val snapshot =
+                        row.account.fetchedAtEpochMs?.let { fetchedAt ->
+                            ExternalQuotaSnapshot(
+                                providerId = providerId,
+                                accountId = row.account.id,
+                                planLabel = row.account.planLabel,
+                                windows =
+                                    row.windows.sortedBy { it.position }.map { it.toDomain() },
+                                fetchedAt = Instant.fromEpochMilliseconds(fetchedAt),
+                                balance =
+                                    row.account.balanceAmount?.let {
+                                        dev.sebastiano.headroom.model.QuotaBalance(
+                                            it,
+                                            row.account.balanceUnit.orEmpty(),
+                                        )
+                                    },
+                            )
+                        }
+                    ExternalAccountState(
+                        account = account,
+                        snapshot = snapshot,
+                        lastError = decodeErrorKind(row.account.lastError),
                     )
                 }
-                ExternalAccountState(
-                    account = account,
-                    snapshot = snapshot,
-                    lastError = decodeErrorKind(row.account.lastError),
-                )
             }
-        }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+            .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     override suspend fun storeSnapshot(snapshot: ExternalQuotaSnapshot) {
         require(Provider.fromId(snapshot.providerId.value) == null) {
@@ -71,25 +81,28 @@ public class RoomExternalQuotaRepository(
         val now = clock()
         val policy = retention()
         dao.storeSnapshot(
-            account = entity.copy(
-                planLabel = snapshot.planLabel ?: entity.planLabel,
-                fetchedAtEpochMs = snapshot.fetchedAt.toEpochMilliseconds(),
-                lastError = null,
-                balanceAmount = snapshot.balance?.amount,
-                balanceUnit = snapshot.balance?.unit,
-            ),
-            windows = snapshot.windows.mapIndexed { index, window ->
-                window.toEntity(snapshot.accountId, index)
-            },
-            points = snapshot.windows.map { window ->
-                UsagePointEntity(
-                    accountId = snapshot.accountId,
-                    windowId = window.id,
-                    atEpochMs = now.toEpochMilliseconds(),
-                    usedPercent = window.usedPercent,
-                    resetsAtEpochMs = window.resetsAt?.toEpochMilliseconds(),
-                )
-            },
+            account =
+                entity.copy(
+                    planLabel = snapshot.planLabel ?: entity.planLabel,
+                    fetchedAtEpochMs = snapshot.fetchedAt.toEpochMilliseconds(),
+                    lastError = null,
+                    balanceAmount = snapshot.balance?.amount,
+                    balanceUnit = snapshot.balance?.unit,
+                ),
+            windows =
+                snapshot.windows.mapIndexed { index, window ->
+                    window.toEntity(snapshot.accountId, index)
+                },
+            points =
+                snapshot.windows.map { window ->
+                    UsagePointEntity(
+                        accountId = snapshot.accountId,
+                        windowId = window.id,
+                        atEpochMs = now.toEpochMilliseconds(),
+                        usedPercent = window.usedPercent,
+                        resetsAtEpochMs = window.resetsAt?.toEpochMilliseconds(),
+                    )
+                },
             pruneBeforeEpochMs = now.minus(policy.maxAge).toEpochMilliseconds(),
             resetEvents = ResetEventFinder.None,
         )

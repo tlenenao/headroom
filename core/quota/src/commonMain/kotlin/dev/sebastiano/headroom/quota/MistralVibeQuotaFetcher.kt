@@ -11,13 +11,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 
 /**
- * Reads the included Mistral Vibe Code allowance from the same first-party Billing endpoints
- * used by the official Mistral Vibe client: billing/subscription and billing/budget.
+ * Reads the included Mistral Vibe Code allowance from the same first-party Billing endpoints used
+ * by the official Mistral Vibe client: billing/subscription and billing/budget.
  *
- * This is the Vibe Code allowance, not Mistral Studio API spend. The month is the main allowance;
- * a week window is displayed separately when Billing returns one. Billing may deny budget reads
- * to accounts without the `see_org_inference_usage` permission, which is reported as Access
- * rather than replaced with a guessed limit.
+ * This is the Vibe Code allowance, not Mistral Studio API spend. The month is the main allowance; a
+ * week window is displayed separately when Billing returns one. Billing may deny budget reads to
+ * accounts without the `see_org_inference_usage` permission, which is reported as Access rather
+ * than replaced with a guessed limit.
  *
  * The caller owns Mistral account sign-in and encrypted credential storage.
  */
@@ -29,25 +29,36 @@ public class MistralVibeQuotaFetcher(
 
     override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult {
         val baseUrl = resolveBaseUrl(credentials.baseUrl, DEFAULT_BASE_URL)
-        val headers = mapOf(
-            "Authorization" to bearer(credentials.accessToken),
-            "Accept" to "application/json",
-        )
-        val subscription = request("$baseUrl/billing/subscription", headers)
-            ?.takeIf { it.statusCode == HTTP_OK }
-            ?.let { parseOrNull { quotaJson.parseToJsonElement(it.body).jsonObject } }
-        val budgetResponse = request("$baseUrl/billing/budget", headers)
-            ?: return Failure(QuotaErrorKind.Network, "$PROVIDER_NAME budget request failed")
+        val headers =
+            mapOf(
+                "Authorization" to bearer(credentials.accessToken),
+                "Accept" to "application/json",
+            )
+        val subscription =
+            request("$baseUrl/billing/subscription", headers)
+                ?.takeIf { it.statusCode == HTTP_OK }
+                ?.let { parseOrNull { quotaJson.parseToJsonElement(it.body).jsonObject } }
+        val budgetResponse =
+            request("$baseUrl/billing/budget", headers)
+                ?: return Failure(QuotaErrorKind.Network, "$PROVIDER_NAME budget request failed")
         if (budgetResponse.statusCode != HTTP_OK) return statusFailure(budgetResponse.statusCode)
-        val root = parseOrNull { quotaJson.parseToJsonElement(budgetResponse.body).jsonObject }
-            ?: return Failure(QuotaErrorKind.Parse, "$PROVIDER_NAME budget response could not be parsed")
+        val root =
+            parseOrNull { quotaJson.parseToJsonElement(budgetResponse.body).jsonObject }
+                ?: return Failure(
+                    QuotaErrorKind.Parse,
+                    "$PROVIDER_NAME budget response could not be parsed",
+                )
         val budget = root.objectOrNull("vibe_budget")
-        val windows = if (budget == null || !budget.hasIncludedAllowance()) {
-            emptyList()
-        } else {
-            budget.toWindows()
-                ?: return Failure(QuotaErrorKind.Parse, "$PROVIDER_NAME returned an incomplete budget")
-        }
+        val windows =
+            if (budget == null || !budget.hasIncludedAllowance()) {
+                emptyList()
+            } else {
+                budget.toWindows()
+                    ?: return Failure(
+                        QuotaErrorKind.Parse,
+                        "$PROVIDER_NAME returned an incomplete budget",
+                    )
+            }
         return Success(
             ProviderQuotaSnapshot(
                 providerId = providerId,
@@ -78,19 +89,29 @@ public class MistralVibeQuotaFetcher(
 
     private fun statusFailure(status: Int): Failure =
         when (status) {
-            401 -> Failure(QuotaErrorKind.Auth, "$PROVIDER_NAME sign-in expired or was rejected")
-            403 -> Failure(
-                QuotaErrorKind.Access,
-                "$PROVIDER_NAME budget is unavailable for this account (HTTP 403; billing usage permission may be required)",
-            )
-            429 -> Failure(QuotaErrorKind.RateLimited, "$PROVIDER_NAME billing endpoint is rate limited")
-            else -> Failure(QuotaErrorKind.Unknown, "$PROVIDER_NAME budget request failed (HTTP $status)")
+            HTTP_UNAUTHORIZED ->
+                Failure(QuotaErrorKind.Auth, "$PROVIDER_NAME sign-in expired or was rejected")
+            HTTP_FORBIDDEN ->
+                Failure(
+                    QuotaErrorKind.Access,
+                    "$PROVIDER_NAME budget is unavailable for this account (HTTP 403; " +
+                        "billing usage permission may be required)",
+                )
+            HTTP_TOO_MANY_REQUESTS ->
+                Failure(
+                    QuotaErrorKind.RateLimited,
+                    "$PROVIDER_NAME billing endpoint is rate limited",
+                )
+            else ->
+                Failure(
+                    QuotaErrorKind.Unknown,
+                    "$PROVIDER_NAME budget request failed (HTTP $status)",
+                )
         }
 
     private companion object {
         const val PROVIDER_NAME = "Mistral Vibe"
         const val DEFAULT_BASE_URL = "https://api.mistral.ai/v1"
-        const val HTTP_OK = 200
         val PROVIDER_ID = ProviderId("mistral-vibe")
     }
 }
@@ -116,12 +137,14 @@ private fun JsonObject.toWindows(): List<dev.sebastiano.headroom.model.QuotaWind
             val percent = window.doubleOrNull("usage_percentage") ?: return@forEach
             add(
                 quotaWindow(
-                    id = "vibe_week",
-                    label = "Vibe weekly",
-                    usedPercent = percent.coerceIn(0.0, 100.0),
-                    resetsAt = window.nonBlankStringOrNull("resets_at")?.let(::parseInstantOrNull),
-                    length = ONE_WEEK,
-                ).copy(isSecondary = true),
+                        id = "vibe_week",
+                        label = "Vibe weekly",
+                        usedPercent = percent.coerceIn(0.0, 100.0),
+                        resetsAt =
+                            window.nonBlankStringOrNull("resets_at")?.let(::parseInstantOrNull),
+                        length = ONE_WEEK,
+                    )
+                    .copy(isSecondary = true),
             )
         }
     }

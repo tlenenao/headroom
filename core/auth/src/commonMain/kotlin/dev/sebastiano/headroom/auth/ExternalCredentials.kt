@@ -20,7 +20,9 @@ public data class ExternalStoredCredential(
     val providerAccountId: String? = null,
     val idToken: String? = null,
     val baseUrl: String? = null,
-    /** Public OAuth client identity and endpoint required to refresh dynamically registered clients. */
+    /**
+     * Public OAuth client identity and endpoint required to refresh dynamically registered clients.
+     */
     val oauthClientId: String? = null,
     val oauthTokenEndpoint: String? = null,
     val revision: Long = 0,
@@ -60,8 +62,8 @@ public interface ExternalCredentialStore {
     ): Boolean
 
     /**
-     * Permanently removes any stored entry for an explicitly deleted account.
-     * Implementations with unreadable payloads may override this to purge them safely.
+     * Permanently removes any stored entry for an explicitly deleted account. Implementations with
+     * unreadable payloads may override this to purge them safely.
      */
     public suspend fun deleteIfPresent(providerId: ProviderId, accountId: String): Boolean {
         val credential = load(providerId, accountId) ?: return false

@@ -1,15 +1,15 @@
 package dev.sebastiano.headroom.data.account
 
+import dev.sebastiano.headroom.auth.AuthException
 import dev.sebastiano.headroom.auth.AuthMethods
+import dev.sebastiano.headroom.auth.CredentialKind
 import dev.sebastiano.headroom.auth.ExternalProviderAuthConnector
-import dev.sebastiano.headroom.auth.ExternalProviderAuthConnectorRegistry
-import dev.sebastiano.headroom.auth.ExternalStoredCredential
 import dev.sebastiano.headroom.auth.ExternalProviderAuthenticator
+import dev.sebastiano.headroom.auth.ExternalStoredCredential
 import dev.sebastiano.headroom.auth.InMemoryExternalCredentialStore
 import dev.sebastiano.headroom.auth.InMemoryTokenStore
 import dev.sebastiano.headroom.auth.ProviderAuthConnector
 import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
-import dev.sebastiano.headroom.auth.CredentialKind
 import dev.sebastiano.headroom.auth.TokenSet
 import dev.sebastiano.headroom.model.Provider
 import dev.sebastiano.headroom.model.ProviderId
@@ -19,8 +19,8 @@ import dev.sebastiano.headroom.quota.ProviderAuthenticationMethod
 import dev.sebastiano.headroom.quota.ProviderCredentials
 import dev.sebastiano.headroom.quota.ProviderQuotaFetcher
 import dev.sebastiano.headroom.quota.ProviderQuotaFetcherRegistry
-import dev.sebastiano.headroom.quota.ProviderQuotaSnapshot
 import dev.sebastiano.headroom.quota.ProviderQuotaResult
+import dev.sebastiano.headroom.quota.ProviderQuotaSnapshot
 import dev.sebastiano.headroom.quota.QuotaFetcher
 import dev.sebastiano.headroom.quota.QuotaFetchers
 import kotlin.test.Test
@@ -36,11 +36,12 @@ class ProviderRuntimeRegistryTest {
         val externalId = ProviderId("my-provider")
         val externalFetcher = ExternalFetcher(externalId)
         val externalRegistry = ProviderQuotaFetcherRegistry(listOf(externalFetcher))
-        val registry = ProviderRuntimeRegistry(
-            ProviderAuthConnectorRegistry(),
-            QuotaFetchers(emptyList()),
-            externalRegistry,
-        )
+        val registry =
+            ProviderRuntimeRegistry(
+                ProviderAuthConnectorRegistry(),
+                QuotaFetchers(emptyList()),
+                externalRegistry,
+            )
 
         assertSame(externalFetcher, registry.getExternalQuotaFetcher(externalId))
         assertEquals(
@@ -62,16 +63,20 @@ class ProviderRuntimeRegistryTest {
 
     @Test
     fun `runtime registry composes every real auth and quota connector by stable id`() {
-        val auth = AuthMethods(http = { error("No network expected") })
-            .connectorRegistry(InMemoryTokenStore())
+        val auth =
+            AuthMethods(http = { error("No network expected") })
+                .connectorRegistry(InMemoryTokenStore())
         val quotas = QuotaFetchers(Provider.entries.map(::NoOpFetcher))
 
         val registry = ProviderRuntimeRegistry(auth, quotas)
 
-        assertEquals(Provider.entries.map { it.id }.toSet(), registry.all().map { it.metadata.id }.toSet())
+        assertEquals(
+            Provider.entries.map { it.id }.toSet(),
+            registry.all().map { it.metadata.id }.toSet(),
+        )
         assertSame(auth.get(Provider.MuseWeb), registry[Provider.MuseWeb].auth)
         assertSame(auth.get(Provider.Muse), registry.getById("muse")?.auth)
-        assertSame(quotas.get(Provider.Grok), registry[Provider.Grok].quotaFetcher)
+        assertSame(quotas[Provider.Grok], registry[Provider.Grok].quotaFetcher)
     }
 
     @Test
@@ -143,9 +148,10 @@ class ProviderRuntimeRegistryTest {
         val newGrokAuth = ProviderAuthConnector(Provider.Grok, methods, InMemoryTokenStore())
         val newClaudeQuota = NoOpFetcher(Provider.Claude)
         val newGrokQuota = NoOpFetcher(Provider.Grok)
-        val previous = registry.replaceAll(
-            listOf(newClaudeAuth to newClaudeQuota, newGrokAuth to newGrokQuota),
-        )
+        val previous =
+            registry.replaceAll(
+                listOf(newClaudeAuth to newClaudeQuota, newGrokAuth to newGrokQuota),
+            )
 
         assertSame(oldClaudeAuth, previous[0]?.auth)
         assertSame(oldClaudeQuota, previous[0]?.quotaFetcher)
@@ -173,8 +179,10 @@ class ProviderRuntimeRegistryTest {
         assertFailsWith<IllegalArgumentException> {
             registry.replaceAll(
                 listOf(
-                    ProviderAuthConnector(Provider.Grok, methods, InMemoryTokenStore()) to NoOpFetcher(Provider.Grok),
-                    ProviderAuthConnector(Provider.Claude, methods, InMemoryTokenStore()) to NoOpFetcher(Provider.Claude),
+                    ProviderAuthConnector(Provider.Grok, methods, InMemoryTokenStore()) to
+                        NoOpFetcher(Provider.Grok),
+                    ProviderAuthConnector(Provider.Claude, methods, InMemoryTokenStore()) to
+                        NoOpFetcher(Provider.Claude),
                 ),
             )
         }
@@ -197,7 +205,8 @@ class ProviderRuntimeRegistryTest {
         val grokQuota = NoOpFetcher(Provider.Grok)
         registry.registerAll(listOf(claudeAuth to claudeQuota, grokAuth to grokQuota))
 
-        val removed = registry.unregisterAll(listOf(Provider.Grok.id, "unknown", Provider.Claude.id))
+        val removed =
+            registry.unregisterAll(listOf(Provider.Grok.id, "unknown", Provider.Claude.id))
 
         assertSame(grokAuth, removed[0]?.auth)
         assertSame(grokQuota, removed[0]?.quotaFetcher)
@@ -292,7 +301,10 @@ class ProviderRuntimeRegistryTest {
         val descriptor = assertNotNull(registry.descriptor(Provider.MuseWeb.id))
 
         assertEquals(runtime.metadata, descriptor.metadata)
-        assertEquals(runtime.metadata.authenticationMethods, descriptor.metadata.authenticationMethods)
+        assertEquals(
+            runtime.metadata.authenticationMethods,
+            descriptor.metadata.authenticationMethods,
+        )
         assertEquals(true, descriptor.availability.isReady)
     }
 
@@ -339,46 +351,55 @@ class ProviderRuntimeRegistryTest {
         assertEquals(false, quotaOnly.availability.isReady)
 
         assertEquals(null, registry.descriptor("not-installed"))
-        assertEquals(listOf(Provider.Claude.id, Provider.Grok.id), registry.descriptors().map { it.metadata.id })
+        assertEquals(
+            listOf(Provider.Claude.id, Provider.Grok.id),
+            registry.descriptors().map { it.metadata.id },
+        )
     }
 
     @Test
-    fun `runtime replacement preserves account credentials and returns previous connector`() = runTest {
-        val methods = AuthMethods(http = { error("No network expected") })
-        val store = InMemoryTokenStore()
-        val auth = ProviderAuthConnectorRegistry()
-        val quotas = QuotaFetchers(emptyList())
-        val registry = ProviderRuntimeRegistry(auth, quotas)
-        val originalAuth = ProviderAuthConnector(Provider.Claude, methods, store)
-        val originalQuota = NoOpFetcher(Provider.Claude)
-        registry.register(originalAuth, originalQuota)
-        val tokens = TokenSet(
-            provider = Provider.Claude,
-            kind = CredentialKind.OAuth,
-            accessToken = "existing-account-token",
-            refreshToken = "refresh",
-            expiresAt = null,
-        )
-        assertNotNull(originalAuth.persist("account-1", tokens, expectedRevision = null))
+    fun `runtime replacement preserves account credentials and returns previous connector`() =
+        runTest {
+            val methods = AuthMethods(http = { error("No network expected") })
+            val store = InMemoryTokenStore()
+            val auth = ProviderAuthConnectorRegistry()
+            val quotas = QuotaFetchers(emptyList())
+            val registry = ProviderRuntimeRegistry(auth, quotas)
+            val originalAuth = ProviderAuthConnector(Provider.Claude, methods, store)
+            val originalQuota = NoOpFetcher(Provider.Claude)
+            registry.register(originalAuth, originalQuota)
+            val tokens =
+                TokenSet(
+                    provider = Provider.Claude,
+                    kind = CredentialKind.OAuth,
+                    accessToken = "existing-account-token",
+                    refreshToken = "refresh",
+                    expiresAt = null,
+                )
+            assertNotNull(originalAuth.persist("account-1", tokens, expectedRevision = null))
 
-        val replacementAuth = ProviderAuthConnector(Provider.Claude, methods, store)
-        val replacementQuota = NoOpFetcher(Provider.Claude)
-        val previous = registry.replace(replacementAuth, replacementQuota)
+            val replacementAuth = ProviderAuthConnector(Provider.Claude, methods, store)
+            val replacementQuota = NoOpFetcher(Provider.Claude)
+            val previous = registry.replace(replacementAuth, replacementQuota)
 
-        assertSame(originalAuth, previous?.auth)
-        assertSame(originalQuota, previous?.quotaFetcher)
-        assertSame(replacementAuth, registry[Provider.Claude].auth)
-        assertSame(replacementQuota, registry[Provider.Claude].quotaFetcher)
-        assertEquals("existing-account-token", registry[Provider.Claude].restore("account-1")?.accessToken)
-    }
+            assertSame(originalAuth, previous?.auth)
+            assertSame(originalQuota, previous?.quotaFetcher)
+            assertSame(replacementAuth, registry[Provider.Claude].auth)
+            assertSame(replacementQuota, registry[Provider.Claude].quotaFetcher)
+            assertEquals(
+                "existing-account-token",
+                registry[Provider.Claude].restore("account-1")?.accessToken,
+            )
+        }
 
     @Test
     fun `failed runtime registration rolls back its quota half`() {
         val methods = AuthMethods(http = { error("No network expected") })
         val store = InMemoryTokenStore()
-        val auth = ProviderAuthConnectorRegistry(
-            listOf(ProviderAuthConnector(Provider.Claude, methods, store)),
-        )
+        val auth =
+            ProviderAuthConnectorRegistry(
+                listOf(ProviderAuthConnector(Provider.Claude, methods, store)),
+            )
         val quotas = QuotaFetchers(emptyList())
         val registry = ProviderRuntimeRegistry(auth, quotas)
 
@@ -410,14 +431,18 @@ class ProviderRuntimeRegistryTest {
 
         assertSame(claudeAuth, registry[Provider.Claude].auth)
         assertSame(grokAuth, registry[Provider.Grok].auth)
-        assertEquals(setOf(Provider.Claude, Provider.Grok), registry.all().map { it.provider }.toSet())
+        assertEquals(
+            setOf(Provider.Claude, Provider.Grok),
+            registry.all().map { it.provider }.toSet(),
+        )
     }
 
     @Test
     fun `runtime batch preflight rejects duplicate providers without partial installation`() {
         val methods = AuthMethods(http = { error("No network expected") })
-        val auth = AuthMethods(http = { error("No network expected") })
-            .connectorRegistry(InMemoryTokenStore())
+        val auth =
+            AuthMethods(http = { error("No network expected") })
+                .connectorRegistry(InMemoryTokenStore())
         val quotas = QuotaFetchers(emptyList())
         val registry = ProviderRuntimeRegistry(auth, quotas)
         val first = ProviderAuthConnector(Provider.Claude, methods, InMemoryTokenStore())
@@ -434,7 +459,10 @@ class ProviderRuntimeRegistryTest {
 
         assertEquals(null, registry.getById(Provider.Claude.id))
         assertEquals(null, quotas.getOrNull(Provider.Claude))
-        assertEquals(Provider.entries.map { it.id }.toSet(), auth.all().map { it.provider.id }.toSet())
+        assertEquals(
+            Provider.entries.map { it.id }.toSet(),
+            auth.all().map { it.provider.id }.toSet(),
+        )
     }
 
     @Test
@@ -461,78 +489,94 @@ class ProviderRuntimeRegistryTest {
         assertEquals(null, connector.restore("account-one"))
         assertEquals("cookie-account-two", connector.restore("account-two")?.accessToken)
     }
+
     @Test
-    fun `external runtime keeps local account identity separate from provider identity`() = runTest {
-        val providerId = ProviderId("perplexity-computer")
-        val store = InMemoryExternalCredentialStore()
-        val auth = ExternalProviderAuthConnector(
-            providerId = providerId,
-            store = store,
-            authenticator = ExternalProviderAuthenticator { accountId ->
-                ExternalStoredCredential(
+    fun `external runtime keeps local account identity separate from provider identity`() =
+        runTest {
+            val providerId = ProviderId("perplexity-computer")
+            val store = InMemoryExternalCredentialStore()
+            val auth =
+                ExternalProviderAuthConnector(
                     providerId = providerId,
-                    accountId = accountId,
-                    accessToken = "oauth-access-token",
-                    providerAccountId = "perplexity-user-42",
+                    store = store,
+                    authenticator =
+                        ExternalProviderAuthenticator { accountId ->
+                            ExternalStoredCredential(
+                                providerId = providerId,
+                                accountId = accountId,
+                                accessToken = "oauth-access-token",
+                                providerAccountId = "perplexity-user-42",
+                            )
+                        },
+                    displayName = "Perplexity Computer",
                 )
-            },
-            displayName = "Perplexity Computer",
-        )
-        var received: ProviderCredentials? = null
-        val fetcher = object : ProviderQuotaFetcher {
-            override val providerId: ProviderId = providerId
+            var received: ProviderCredentials? = null
+            val fetcher =
+                object : ProviderQuotaFetcher {
+                    override val providerId: ProviderId = providerId
 
-            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult {
-                received = credentials
-                return ProviderQuotaResult.Success(
-                    ProviderQuotaSnapshot(
-                        providerId = providerId,
-                        accountId = credentials.accountId.orEmpty(),
-                        planLabel = null,
-                        windows = emptyList(),
-                        fetchedAt = kotlin.time.Instant.fromEpochMilliseconds(0),
-                    ),
-                )
-            }
+                    override suspend fun fetch(
+                        credentials: ProviderCredentials,
+                    ): ProviderQuotaResult {
+                        received = credentials
+                        return ProviderQuotaResult.Success(
+                            ProviderQuotaSnapshot(
+                                providerId = providerId,
+                                accountId = credentials.accountId.orEmpty(),
+                                planLabel = null,
+                                windows = emptyList(),
+                                fetchedAt = kotlin.time.Instant.fromEpochMilliseconds(0),
+                            ),
+                        )
+                    }
+                }
+            val runtime = ExternalProviderRuntimeConnector(auth, fetcher)
+
+            assertEquals("perplexity-computer", runtime.metadata.id)
+            assertEquals("Perplexity Computer", runtime.metadata.displayName)
+
+            runtime.signIn("headroom-local-account")
+            val result = runtime.fetchQuota("headroom-local-account")
+
+            assertEquals("headroom-local-account", received?.accountId)
+            assertEquals("perplexity-user-42", received?.providerAccountId)
+            assertEquals(
+                "headroom-local-account",
+                (result as ProviderQuotaResult.Success).snapshot.accountId,
+            )
         }
-        val runtime = ExternalProviderRuntimeConnector(auth, fetcher)
-
-        assertEquals("perplexity-computer", runtime.metadata.id)
-        assertEquals("Perplexity Computer", runtime.metadata.displayName)
-
-        runtime.signIn("headroom-local-account")
-        val result = runtime.fetchQuota("headroom-local-account")
-
-        assertEquals("headroom-local-account", received?.accountId)
-        assertEquals("perplexity-user-42", received?.providerAccountId)
-        assertEquals("headroom-local-account", (result as ProviderQuotaResult.Success).snapshot.accountId)
-    }
 
     @Test
     fun `external runtime reports expired credentials as authentication failures`() = runTest {
         val providerId = ProviderId("mistral-vibe")
         val store = InMemoryExternalCredentialStore()
-        val auth = ExternalProviderAuthConnector(
-            providerId = providerId,
-            store = store,
-            authenticator = ExternalProviderAuthenticator { accountId ->
-                ExternalStoredCredential(
-                    providerId = providerId,
-                    accountId = accountId,
-                    accessToken = "expired-access-token",
-                    expiresAt = kotlin.time.Instant.fromEpochMilliseconds(0),
-                )
-            },
-        )
+        val auth =
+            ExternalProviderAuthConnector(
+                providerId = providerId,
+                store = store,
+                authenticator =
+                    ExternalProviderAuthenticator { accountId ->
+                        ExternalStoredCredential(
+                            providerId = providerId,
+                            accountId = accountId,
+                            accessToken = "expired-access-token",
+                            expiresAt = kotlin.time.Instant.fromEpochMilliseconds(0),
+                        )
+                    },
+            )
         var quotaFetcherCalled = false
-        val fetcher = object : ProviderQuotaFetcher {
-            override val providerId: ProviderId = providerId
+        val fetcher =
+            object : ProviderQuotaFetcher {
+                override val providerId: ProviderId = providerId
 
-            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult {
-                quotaFetcherCalled = true
-                return ProviderQuotaResult.Failure(QuotaErrorKind.Unknown, "Should not be called")
+                override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult {
+                    quotaFetcherCalled = true
+                    return ProviderQuotaResult.Failure(
+                        QuotaErrorKind.Unknown,
+                        "Should not be called",
+                    )
+                }
             }
-        }
         val runtime = ExternalProviderRuntimeConnector(auth, fetcher)
         runtime.signIn("local-account")
 
@@ -544,43 +588,54 @@ class ProviderRuntimeRegistryTest {
     }
 
     @Test
-    fun `external runtime converts quota transport and auth exceptions into typed failures`() = runTest {
-        val providerId = ProviderId("external-provider")
-        val store = InMemoryExternalCredentialStore()
-        val auth = ExternalProviderAuthConnector(
-            providerId = providerId,
-            store = store,
-            authenticator = ExternalProviderAuthenticator { accountId ->
-                ExternalStoredCredential(
+    fun `external runtime converts quota transport and auth exceptions into typed failures`() =
+        runTest {
+            val providerId = ProviderId("external-provider")
+            val store = InMemoryExternalCredentialStore()
+            val auth =
+                ExternalProviderAuthConnector(
                     providerId = providerId,
-                    accountId = accountId,
-                    accessToken = "access-token",
+                    store = store,
+                    authenticator =
+                        ExternalProviderAuthenticator { accountId ->
+                            ExternalStoredCredential(
+                                providerId = providerId,
+                                accountId = accountId,
+                                accessToken = "access-token",
+                            )
+                        },
                 )
-            },
-        )
-        val networkFetcher = object : ProviderQuotaFetcher {
-            override val providerId: ProviderId = providerId
-            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult {
-                throw AuthException.Network("Provider temporarily unavailable")
-            }
-        }
-        val accessFetcher = object : ProviderQuotaFetcher {
-            override val providerId: ProviderId = providerId
-            override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult {
-                throw AuthException.Rejected(403, "forbidden", "Provider access denied")
-            }
-        }
-        val networkRuntime = ExternalProviderRuntimeConnector(auth, networkFetcher)
-        networkRuntime.signIn("local-account")
-        val network = networkRuntime.fetchQuota("local-account")
-        assertEquals(QuotaErrorKind.Network, (network as ProviderQuotaResult.Failure).kind)
-        assertEquals("Provider temporarily unavailable", network.message)
+            val networkFetcher =
+                object : ProviderQuotaFetcher {
+                    override val providerId: ProviderId = providerId
 
-        val accessRuntime = ExternalProviderRuntimeConnector(auth, accessFetcher)
-        val access = accessRuntime.fetchQuota("local-account")
-        assertEquals(QuotaErrorKind.Access, (access as ProviderQuotaResult.Failure).kind)
-        assertEquals("Provider access denied", access.message)
-    }
+                    override suspend fun fetch(
+                        credentials: ProviderCredentials,
+                    ): ProviderQuotaResult {
+                        throw AuthException.Network("Provider temporarily unavailable")
+                    }
+                }
+            val accessFetcher =
+                object : ProviderQuotaFetcher {
+                    override val providerId: ProviderId = providerId
+
+                    override suspend fun fetch(
+                        credentials: ProviderCredentials,
+                    ): ProviderQuotaResult {
+                        throw AuthException.Rejected(403, "forbidden", "Provider access denied")
+                    }
+                }
+            val networkRuntime = ExternalProviderRuntimeConnector(auth, networkFetcher)
+            networkRuntime.signIn("local-account")
+            val network = networkRuntime.fetchQuota("local-account")
+            assertEquals(QuotaErrorKind.Network, (network as ProviderQuotaResult.Failure).kind)
+            assertEquals("Provider temporarily unavailable", network.message)
+
+            val accessRuntime = ExternalProviderRuntimeConnector(auth, accessFetcher)
+            val access = accessRuntime.fetchQuota("local-account")
+            assertEquals(QuotaErrorKind.Access, (access as ProviderQuotaResult.Failure).kind)
+            assertEquals("Provider access denied", access.message)
+        }
 
     private fun runtimeRegistry(): ProviderRuntimeRegistry =
         ProviderRuntimeRegistry(

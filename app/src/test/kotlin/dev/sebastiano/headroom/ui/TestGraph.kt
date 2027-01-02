@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import dev.sebastiano.headroom.AppGraph
+import dev.sebastiano.headroom.ExternalAccountsAccess
 import dev.sebastiano.headroom.appdata.DemoAwareResetEvents
 import dev.sebastiano.headroom.appdata.DemoAwareUsageHistory
 import dev.sebastiano.headroom.appdata.DemoModeQuotaRepository
@@ -89,6 +90,7 @@ fun testGraph(
     cursorSignIn: LinkedSignIn? = null,
     hub: HubController? = testHub(scope),
     hubTasks: HubTasks = HubTasks(),
+    external: ExternalAccountsAccess = ExternalAccountsAccess(),
 ): AppGraph {
     val clock = { FIXED_NOW }
     val repository =
@@ -133,6 +135,7 @@ fun testGraph(
         cursorSignIn = cursorSignIn,
         hub = hub,
         hubTasks = flowOf(hubTasks),
+        external = external,
     )
 }
 

@@ -9,8 +9,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.io.IOException
 
 /**
- * External credential store for platform secure-value backends such as the iOS Keychain.
- * The backend is responsible for encryption and access-control policy.
+ * External credential store for platform secure-value backends such as the iOS Keychain. The
+ * backend is responsible for encryption and access-control policy.
  */
 public class SecureExternalCredentialStore(
     private val values: SecureValueStore,
@@ -45,7 +45,8 @@ public class SecureExternalCredentialStore(
     ): Boolean = mutex.withLock {
         val key = credentialKey(providerId, accountId)
         if (read(key)?.revision != expectedRevision) return@withLock false
-        if (!values.delete(key)) throw IOException("Could not remove the external credential from secure storage")
+        if (!values.delete(key))
+            throw IOException("Could not remove the external credential from secure storage")
         true
     }
 
@@ -55,15 +56,17 @@ public class SecureExternalCredentialStore(
         }
 
     private fun writeOrThrow(key: String, value: String) {
-        if (!values.write(key, value)) throw IOException("Could not write the external credential to secure storage")
+        if (!values.write(key, value))
+            throw IOException("Could not write the external credential to secure storage")
     }
 
     private fun credentialKey(providerId: ProviderId, accountId: String): String {
         val digits = "0123456789abcdef"
-        val encoded = accountId.encodeToByteArray().joinToString("") { byte ->
-            val value = byte.toInt() and 0xff
-            "${digits[value ushr 4]}${digits[value and 0x0f]}"
-        }
+        val encoded =
+            accountId.encodeToByteArray().joinToString("") { byte ->
+                val value = byte.toInt() and 0xff
+                "${digits[value ushr 4]}${digits[value and 0x0f]}"
+            }
         return "external.${providerId.value}.$encoded"
     }
 

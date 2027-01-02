@@ -2,7 +2,9 @@ package dev.sebastiano.headroom.auth
 
 import dev.sebastiano.headroom.model.ProviderId
 
-/** Provider-specific sign-in implementation; browser, device-code and API-key flows plug in here. */
+/**
+ * Provider-specific sign-in implementation; browser, device-code and API-key flows plug in here.
+ */
 public fun interface ExternalProviderAuthenticator {
     public suspend fun authenticate(accountId: String): ExternalStoredCredential
 }
@@ -20,7 +22,10 @@ public class ExternalProviderAuthConnector(
     private val credentialProvider: ExternalCredentialProvider? = null,
     public val displayName: String = providerId.value,
 ) {
-    init { require(displayName.isNotBlank()) { "An external provider needs a display name" } }
+    init {
+        require(displayName.isNotBlank()) { "An external provider needs a display name" }
+    }
+
     /** Runs the provider's sign-in protocol and persists its result with compare-and-swap. */
     public suspend fun signIn(accountId: String): ExternalStoredCredential {
         require(accountId.isNotBlank()) { "An account id is required" }
@@ -32,7 +37,9 @@ public class ExternalProviderAuthConnector(
             )
     }
 
-    /** Persists a completed provider flow, preserving a concurrent sign-in if its revision changed. */
+    /**
+     * Persists a completed provider flow, preserving a concurrent sign-in if its revision changed.
+     */
     public suspend fun persist(
         accountId: String,
         credential: ExternalStoredCredential,
@@ -50,13 +57,14 @@ public class ExternalProviderAuthConnector(
     /** Returns a usable credential, refreshing it when a refresh integration is configured. */
     public suspend fun validate(accountId: String): ExternalStoredCredential {
         require(accountId.isNotBlank()) { "An account id is required" }
-        val current = store.load(providerId, accountId)
-            ?: throw AuthException.NotSignedIn(accountId)
+        val current =
+            store.load(providerId, accountId) ?: throw AuthException.NotSignedIn(accountId)
         requireIdentity(current, accountId)
         if (!current.isExpired(kotlin.time.Clock.System.now())) return current
-        val provider = credentialProvider
-            ?: throw AuthException.SignInExpired(accountId)
-        return provider.validCredential(providerId, accountId).also { requireIdentity(it, accountId) }
+        val provider = credentialProvider ?: throw AuthException.SignInExpired(accountId)
+        return provider.validCredential(providerId, accountId).also {
+            requireIdentity(it, accountId)
+        }
     }
 
     /** Removes only this account's local credential; remote provider revocation is separate. */

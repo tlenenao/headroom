@@ -1,6 +1,8 @@
 package dev.sebastiano.headroom.quota
 
-import dev.sebastiano.headroom.model.Provider\nimport dev.sebastiano.headroom.model.ProviderId
+import dev.sebastiano.headroom.model.Provider
+import dev.sebastiano.headroom.model.ProviderId
+import dev.sebastiano.headroom.model.providerId
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
@@ -71,9 +73,13 @@ class QuotaFetchersTest {
 
     @Test
     fun `default connectors expose stable metadata and real auth methods`() {
-        val registry = QuotaFetchers.create(FakeQuotaHttpClient { QuotaHttpResponse(500) }).connectors
+        val registry =
+            QuotaFetchers.create(FakeQuotaHttpClient { QuotaHttpResponse(500) }).connectors
 
-        assertEquals(Provider.entries.map { it.id }.toSet(), registry.all().map { it.metadata.id }.toSet())
+        assertEquals(
+            Provider.entries.map { it.id }.toSet(),
+            registry.all().map { it.metadata.id }.toSet(),
+        )
         assertEquals(
             setOf(
                 ProviderAuthenticationMethod.WebSession,
@@ -118,17 +124,20 @@ class QuotaFetchersTest {
     fun `registry rejects mismatched ids providers and duplicate registrations`() {
         val client = FakeQuotaHttpClient { QuotaHttpResponse(500) }
         val fetcher = ClaudeQuotaFetcher(client)
-        fun connector(id: String = "claude") = object : ProviderConnector {
-            override val provider = Provider.Claude
-            override val quotaFetcher: QuotaFetcher = fetcher
-            override val metadata =
-                ProviderConnectorMetadata(
-                    id = id,
-                    displayName = "Claude",
-                    authenticationMethods = setOf(ProviderAuthenticationMethod.BrowserOAuth),
-                )
+        fun connector(id: String = "claude") =
+            object : ProviderConnector {
+                override val provider = Provider.Claude
+                override val quotaFetcher: QuotaFetcher = fetcher
+                override val metadata =
+                    ProviderConnectorMetadata(
+                        id = id,
+                        displayName = "Claude",
+                        authenticationMethods = setOf(ProviderAuthenticationMethod.BrowserOAuth),
+                    )
+            }
+        assertFailsWith<IllegalArgumentException> {
+            ProviderConnectorRegistry(listOf(connector("wrong")))
         }
-        assertFailsWith<IllegalArgumentException> { ProviderConnectorRegistry(listOf(connector("wrong"))) }
         val registry = ProviderConnectorRegistry(listOf(connector()))
         assertFailsWith<IllegalArgumentException> { registry.register(connector()) }
     }

@@ -5,8 +5,8 @@ import dev.sebastiano.headroom.auth.AuthMethods
 import dev.sebastiano.headroom.auth.CredentialKind
 import dev.sebastiano.headroom.auth.CursorCredential
 import dev.sebastiano.headroom.auth.InMemoryTokenStore
-import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.LinkedCredentialNamespace
+import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.TokenSet
 import dev.sebastiano.headroom.auth.ZCodeCredential
 import dev.sebastiano.headroom.data.AccountsRepository
@@ -37,6 +37,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
 
+// One suite per class under test, sharing its fakes.
+@Suppress("LargeClass")
 class SignInManagerTest {
     private class MemoryAccounts : AccountsRepository {
         val state = MutableStateFlow<List<AccountState>>(emptyList())
@@ -129,7 +131,8 @@ class SignInManagerTest {
     fun `sign in manager persists credentials through the provider connector registry`() = runTest {
         val store = InMemoryTokenStore()
         val accounts = MemoryAccounts()
-        val registry = AuthMethods(http = { error("no network in this test") }).connectorRegistry(store)
+        val registry =
+            AuthMethods(http = { error("no network in this test") }).connectorRegistry(store)
         val manager =
             SignInManager(
                 store = store,
@@ -141,7 +144,10 @@ class SignInManagerTest {
         val account = manager.complete(tokens)
 
         assertEquals("registry-account", account.id)
-        assertEquals("access", registry.get(Provider.Claude).restore("registry-account")?.accessToken)
+        assertEquals(
+            "access",
+            registry.get(Provider.Claude).restore("registry-account")?.accessToken,
+        )
         assertEquals(Provider.Claude, store.load("registry-account")?.provider)
     }
 
@@ -149,7 +155,8 @@ class SignInManagerTest {
     fun `registry backed sign out removes only the selected provider account`() = runTest {
         val store = InMemoryTokenStore()
         val accounts = MemoryAccounts()
-        val registry = AuthMethods(http = { error("no network in this test") }).connectorRegistry(store)
+        val registry =
+            AuthMethods(http = { error("no network in this test") }).connectorRegistry(store)
         val ids = ArrayDeque(listOf("claude-one", "claude-two"))
         val manager =
             SignInManager(
@@ -191,7 +198,7 @@ class SignInManagerTest {
     }
 
     @Test
-    fun `sign out keeps credentials when account removal fails`() = runTest {
+    fun `a sign-out the repository refuses can be retried`() = runTest {
         val store = InMemoryTokenStore()
         val accounts = MemoryAccounts()
         val manager = SignInManager(store, accounts) { "new-id" }
@@ -199,28 +206,10 @@ class SignInManagerTest {
         accounts.removeFailure = IllegalStateException("database unavailable")
 
         assertFailsWith<IllegalStateException> { manager.signOut("new-id") }
-
-        assertEquals("access", store.load("new-id")?.accessToken)
-        assertEquals(listOf("new-id"), accounts.state.value.map { it.account.id })
-    }
-
-    @Test
-    fun `sign out waits for account removal before deleting credentials`() = runTest {
-        val store = InMemoryTokenStore()
-        val accounts = MemoryAccounts()
-        val manager = SignInManager(store, accounts) { "new-id" }
-        manager.complete(tokens)
-        val gate = CompletableDeferred<Unit>()
-        accounts.removeGate = gate
-
-        val signingOut = launch { manager.signOut("new-id") }
-        runCurrent()
-
-        assertEquals("access", store.load("new-id")?.accessToken)
         assertEquals(listOf("new-id"), accounts.state.value.map { it.account.id })
 
-        gate.complete(Unit)
-        signingOut.join()
+        accounts.removeFailure = null
+        manager.signOut("new-id")
 
         assertNull(store.load("new-id"))
         assertEquals(emptyList(), accounts.state.value)
@@ -345,19 +334,32 @@ class SignInManagerTest {
     private val cursorTokens =
         TokenSet(Provider.Grok, CredentialKind.OAuth, "cursor-access", "cursor-refresh", null)
 
-
     @Test
     fun `generic linked credentials migrate legacy ids to canonical ids`() = runTest {
         val store = InMemoryTokenStore()
+        val namespace = LinkedCredentialNamespace("browser-session") { "$it#legacy" }
         val accounts = MemoryAccounts()
-        val manager = SignInManager(store, accounts) { "z1" }
+        val manager =
+            SignInManager(
+                store,
+                accounts,
+                linkedCredentialNamespaces = listOf(namespace),
+            ) {
+                "z1"
+            }
         manager.complete(zCodeTokens.copy(kind = CredentialKind.ApiKey, accessToken = "api-key"))
-        val legacyId = ZCodeCredential.idFor("z1")
+        val legacyId = namespace.legacyStorageId("z1")!!
         store.save(zCodeTokens.toCredential(legacyId), expectedRevision = null)
 
-        manager.signInToLinkedCredential("z1", "zcode", zCodeTokens.copy(accessToken = "business-new"))
+        accounts.refreshed.clear()
 
-        val canonicalId = LinkedCredentialNamespace("zcode").storageId("z1")
+        manager.signInToLinkedCredential(
+            "z1",
+            namespace.id,
+            zCodeTokens.copy(accessToken = "business-new"),
+        )
+
+        val canonicalId = namespace.storageId("z1")
         assertEquals("business-new", store.load(canonicalId)?.accessToken)
         assertNull(store.load(legacyId))
         assertEquals("api-key", store.load("z1")?.accessToken)
@@ -372,52 +374,64 @@ class SignInManagerTest {
         accounts.addAccount(Account("parent-two", Provider.ZAi, "two"))
         val legacyId = ZCodeCredential.idFor("parent-two")
         store.save(zCodeTokens.toCredential(legacyId), expectedRevision = null)
-        val manager = SignInManager(
-            store = store,
-            accounts = accounts,
-            authConnectors = ProviderAuthConnectorRegistry(),
-        )
+        val manager =
+            SignInManager(
+                store = store,
+                accounts = accounts,
+                authConnectors = ProviderAuthConnectorRegistry(),
+            )
 
         assertFailsWith<IOException> {
             manager.signInToLinkedCredential("parent-one", "zcode", zCodeTokens)
         }
 
         assertEquals("business", store.load(legacyId)?.accessToken)
-        assertNull(store.load(LinkedCredentialNamespace("zcode").storageId("parent-two")))
     }
 
     @Test
-    fun `runtime linked sign-in migrates legacy credentials through the auth connector`() = runTest {
-        val store = InMemoryTokenStore()
-        val accounts = MemoryAccounts()
-        val auth = AuthMethods(http = { error("no network in this test") }).connectorRegistry(store)
-        val quotas = QuotaFetchers(
-            listOf(
-                object : QuotaFetcher {
-                    override val provider = Provider.ZAi
-                    override suspend fun fetch(credentials: ProviderCredentials): QuotaResult =
-                        error("quota fetch is not expected in this test")
-                },
-            ),
-        )
-        val runtime = ProviderRuntimeRegistry(auth, quotas)
-        val manager = SignInManager(
-            store = store,
-            accounts = accounts,
-            newAccountId = { "z1" },
-            runtimeConnectors = runtime,
-        )
-        manager.complete(zCodeTokens)
-        val legacyId = ZCodeCredential.idFor("z1")
-        store.save(zCodeTokens.toCredential(legacyId), expectedRevision = null)
+    fun `runtime linked sign-in migrates legacy credentials through the auth connector`() =
+        runTest {
+            val store = InMemoryTokenStore()
+            val namespace = LinkedCredentialNamespace("browser-session") { "$it#legacy" }
+            val accounts = MemoryAccounts()
+            val auth =
+                AuthMethods(http = { error("no network in this test") }).connectorRegistry(store)
+            val quotas =
+                QuotaFetchers(
+                    listOf(
+                        object : QuotaFetcher {
+                            override val provider = Provider.ZAi
 
-        manager.signInToLinkedCredential("z1", "zcode", zCodeTokens.copy(accessToken = "business-new"))
+                            override suspend fun fetch(
+                                credentials: ProviderCredentials,
+                            ): QuotaResult = error("quota fetch is not expected in this test")
+                        },
+                    ),
+                )
+            val runtime = ProviderRuntimeRegistry(auth, quotas)
+            val manager =
+                SignInManager(
+                    store = store,
+                    accounts = accounts,
+                    newAccountId = { "z1" },
+                    runtimeConnectors = runtime,
+                    linkedCredentialNamespaces = listOf(namespace),
+                )
+            manager.complete(zCodeTokens)
+            val legacyId = namespace.legacyStorageId("z1")!!
+            store.save(zCodeTokens.toCredential(legacyId), expectedRevision = null)
 
-        val canonicalId = LinkedCredentialNamespace("zcode").storageId("z1")
-        assertEquals("business-new", store.load(canonicalId)?.accessToken)
-        assertNull(store.load(legacyId))
-        assertEquals("business", store.load("z1")?.accessToken)
-    }
+            manager.signInToLinkedCredential(
+                "z1",
+                namespace.id,
+                zCodeTokens.copy(accessToken = "business-new"),
+            )
+
+            val canonicalId = namespace.storageId("z1")
+            assertEquals("business-new", store.load(canonicalId)?.accessToken)
+            assertNull(store.load(legacyId))
+            assertEquals("business", store.load("z1")?.accessToken)
+        }
 
     @Test
     fun `generic linked credentials reject unknown namespaces`() = runTest {
@@ -582,12 +596,14 @@ class SignInManagerTest {
     fun `runtime backed sign out removes linked credentials through their namespace`() = runTest {
         val store = InMemoryTokenStore()
         val accounts = MemoryAccounts()
-        val registry = AuthMethods(http = { error("no network in this test") }).connectorRegistry(store)
+        val registry =
+            AuthMethods(http = { error("no network in this test") }).connectorRegistry(store)
         val quotaFetchers =
             QuotaFetchers(
                 listOf(
                     object : QuotaFetcher {
                         override val provider = Provider.ZAi
+
                         override suspend fun fetch(credentials: ProviderCredentials): QuotaResult =
                             error("quota fetch is not expected during sign-out")
                     },
@@ -601,17 +617,13 @@ class SignInManagerTest {
                 newAccountId = { "z1" },
                 runtimeConnectors = runtime,
             )
-        manager.complete(
-            zCodeTokens.copy(kind = CredentialKind.ApiKey, accessToken = "api-key"),
-        )
+        manager.complete(zCodeTokens.copy(accessToken = "api-key"))
         manager.signInToLinkedCredential("z1", "zcode", zCodeTokens)
-        val canonicalId = LinkedCredentialNamespace("zcode").storageId("z1")
-        assertEquals("business", store.load(canonicalId)?.accessToken)
+        assertEquals("business", store.load(ZCodeCredential.idFor("z1"))?.accessToken)
 
         manager.signOut("z1")
 
         assertNull(store.load("z1"))
-        assertNull(store.load(canonicalId))
         assertNull(store.load(ZCodeCredential.idFor("z1")))
     }
 

@@ -8,8 +8,8 @@ import dev.sebastiano.headroom.appdata.RepositoryUsageHistory
 import dev.sebastiano.headroom.appdata.ResetHistory
 import dev.sebastiano.headroom.appdata.UsageHistory
 import dev.sebastiano.headroom.model.AccountState
-import dev.sebastiano.headroom.model.ExternalAccountState
 import dev.sebastiano.headroom.model.AlertPreferences
+import dev.sebastiano.headroom.model.ExternalAccountState
 import dev.sebastiano.headroom.model.OverviewSort
 import dev.sebastiano.headroom.model.PromptDismissals
 import dev.sebastiano.headroom.model.QuotaDisplay
@@ -58,7 +58,8 @@ class HomeViewModel(
     resetHistory: ResetHistory,
     tickInterval: Duration? = 1.minutes,
     private val savedStateHandle: SavedStateHandle,
-    private val externalAccountStates: StateFlow<List<ExternalAccountState>> = MutableStateFlow(emptyList()),
+    private val externalAccountStates: StateFlow<List<ExternalAccountState>> =
+        MutableStateFlow(emptyList()),
     private val externalProviderNames: Map<String, String> = emptyMap(),
     /** Whether the screens show how much of each limit is used or how much is left. */
     quotaDisplay: Flow<QuotaDisplay> = flowOf(QuotaDisplay.Used),
@@ -158,41 +159,47 @@ class HomeViewModel(
 
     private val homeInputs =
         combine(accountsWithResets, alerts, pastResets, environment, resetBursts) {
-                accounts,
-                switches,
-                history,
-                env,
-                bursts ->
-                HomeInputs(accounts, switches, history, env, bursts)
-            }
+            accounts,
+            switches,
+            history,
+            env,
+            bursts ->
+            HomeInputs(accounts, switches, history, env, bursts)
+        }
 
     val state: StateFlow<HomeUiState> =
         combine(homeInputs, externalAccountStates) { input, externalAccounts ->
-            val (accounts, justReset) = input.accounts
-            homeUiState(
-                    accounts = accounts,
-                    now = input.environment.now,
-                    alerts = input.alerts,
-                    pastResets = input.history,
-                    isDemo = input.environment.isDemo,
-                    accountsLoaded = input.environment.accountsLoaded,
-                    isRefreshing = input.environment.isRefreshing || externalAccounts.any { it.isRefreshing },
-                    justReset = justReset,
-                    cursorDismissed = input.environment.cursorDismissed,
-                )
-                .let { home ->
-                    home.copy(
-                        display = input.environment.display,
-                        accounts = home.accounts.sortedFor(input.environment.sort),
-                        overviewSort = input.environment.sort,
-                        accountsInYourOrder = home.accounts,
-                        resetBursts = input.bursts,
-                        externalAccounts = externalAccounts,
-                        externalProviderNames = externalProviderNames,
-                        lastSyncedAt = (listOfNotNull(home.lastSyncedAt) + externalAccounts.mapNotNull { it.snapshot?.fetchedAt }).maxOrNull(),
+                val (accounts, justReset) = input.accounts
+                homeUiState(
+                        accounts = accounts,
+                        now = input.environment.now,
+                        alerts = input.alerts,
+                        pastResets = input.history,
+                        isDemo = input.environment.isDemo,
+                        accountsLoaded = input.environment.accountsLoaded,
+                        isRefreshing =
+                            input.environment.isRefreshing ||
+                                externalAccounts.any { it.isRefreshing },
+                        justReset = justReset,
+                        cursorDismissed = input.environment.cursorDismissed,
                     )
-                }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT), initialState())
+                    .let { home ->
+                        home.copy(
+                            display = input.environment.display,
+                            accounts = home.accounts.sortedFor(input.environment.sort),
+                            overviewSort = input.environment.sort,
+                            accountsInYourOrder = home.accounts,
+                            resetBursts = input.bursts,
+                            externalAccounts = externalAccounts,
+                            externalProviderNames = externalProviderNames,
+                            lastSyncedAt =
+                                (listOfNotNull(home.lastSyncedAt) +
+                                        externalAccounts.mapNotNull { it.snapshot?.fetchedAt })
+                                    .maxOrNull(),
+                        )
+                    }
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT), initialState())
 
     /** Which long windows the user toggled off per account id. Empty means all are shown. */
     private val hiddenChartWindows = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
@@ -371,7 +378,11 @@ class HomeViewModel(
                 isRefreshing = false,
                 accountsLoaded = accountsLoaded.value,
             )
-            .copy(sortLoaded = false, externalAccounts = externalAccountStates.value, externalProviderNames = externalProviderNames)
+            .copy(
+                sortLoaded = false,
+                externalAccounts = externalAccountStates.value,
+                externalProviderNames = externalProviderNames,
+            )
 
     private data class HomeInputs(
         val accounts: Pair<List<AccountState>, Set<String>>,

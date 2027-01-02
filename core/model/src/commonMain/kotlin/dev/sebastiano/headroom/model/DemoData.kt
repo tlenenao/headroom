@@ -109,7 +109,9 @@ public object DemoData {
                 ),
                 state(
                     Account("demo-muse-web", Provider.MuseWeb, "sam@example.com"),
-                    "Muse", now, weekly("weekly", "Weekly", 28.0, now.plus(3968.minutes)),
+                    "Muse",
+                    now,
+                    weekly("weekly", "Weekly", 28.0, now.plus(3968.minutes)),
                 ),
             )
 

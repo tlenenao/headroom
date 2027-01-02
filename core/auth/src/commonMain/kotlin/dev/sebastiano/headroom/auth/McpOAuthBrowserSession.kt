@@ -1,3 +1,7 @@
+// `kotlinx.coroutines.IO` is needed by the Kotlin/Native targets; detekt's JVM pass reports it
+// as unused.
+@file:Suppress("UnusedImport")
+
 package dev.sebastiano.headroom.auth
 
 import kotlin.time.Duration.Companion.seconds
@@ -14,7 +18,8 @@ import kotlinx.coroutines.withContext
  * listener receives the provider redirect. The callback is validated by the listener before the
  * authorization code is exchanged.
  */
-public class McpOAuthBrowserSession internal constructor(
+public class McpOAuthBrowserSession
+internal constructor(
     private val server: LoopbackServer,
     private val authorization: McpOAuthAuthorization,
     private val returnUrl: String,
@@ -40,7 +45,9 @@ public class McpOAuthBrowserSession internal constructor(
                 if (callback.isNavigation) {
                     withContext(ioDispatcher) { callback.respond(CallbackPage.redirect(returnUrl)) }
                 } else {
-                    withContext(ioDispatcher) { callback.respond(CallbackPage.returnToApp(returnUrl)) }
+                    withContext(ioDispatcher) {
+                        callback.respond(CallbackPage.returnToApp(returnUrl))
+                    }
                     bringAppToFront()
                 }
                 exchangeAfterBrowserReturn(callback.code, callback.params["state"].orEmpty())
@@ -70,6 +77,9 @@ public class McpOAuthBrowserSession internal constructor(
     }
 
     public companion object {
+        private val EXCHANGE_RETRY_DELAY = 2.seconds
+        private const val EXCHANGE_RETRIES = 300
+
         /**
          * Binds an IPv4 loopback listener first so its exact URI can be registered with the OAuth
          * server. The server is closed if discovery or registration fails.
@@ -80,35 +90,34 @@ public class McpOAuthBrowserSession internal constructor(
             returnUrl: String,
             ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
             bringAppToFront: () -> Unit = {},
-        ): McpOAuthBrowserSession = withContext(ioDispatcher) {
-            require(returnUrl.startsWith("headroom://")) {
-                "A Headroom return URL is required for Android browser sign-in"
+        ): McpOAuthBrowserSession =
+            withContext(ioDispatcher) {
+                require(returnUrl.startsWith("headroom://")) {
+                    "A Headroom return URL is required for Android browser sign-in"
+                }
+                val server =
+                    LoopbackServer.start(
+                        config = LoopbackConfig(),
+                        expectedState = null,
+                        returnUrl = returnUrl,
+                        ioDispatcher = ioDispatcher,
+                    )
+                try {
+                    val redirectUri = server.redirectUri("127.0.0.1")
+                    val authorization = client.prepare(accountId, redirectUri)
+                    McpOAuthBrowserSession(
+                        server = server,
+                        authorization = authorization,
+                        returnUrl = returnUrl,
+                        ioDispatcher = ioDispatcher,
+                        bringAppToFront = bringAppToFront,
+                    )
+                } catch (
+                    // Closes the listener whatever failed, then rethrows.
+                    @Suppress("TooGenericExceptionCaught") failure: Throwable,) {
+                    server.close()
+                    throw failure
+                }
             }
-            val server = LoopbackServer.start(
-                config = LoopbackConfig(),
-                expectedState = null,
-                returnUrl = returnUrl,
-                ioDispatcher = ioDispatcher,
-            )
-            try {
-                val redirectUri = server.redirectUri("127.0.0.1")
-                val authorization = client.prepare(accountId, redirectUri)
-                McpOAuthBrowserSession(
-                    server = server,
-                    authorization = authorization,
-                    returnUrl = returnUrl,
-                    ioDispatcher = ioDispatcher,
-                    bringAppToFront = bringAppToFront,
-                )
-            } catch (failure: Throwable) {
-                server.close()
-                throw failure
-            }
-        }
-    }
-
-    private companion object {
-        val EXCHANGE_RETRY_DELAY = 2.seconds
-        const val EXCHANGE_RETRIES = 300
     }
 }

@@ -33,6 +33,8 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 
 @OptIn(ExperimentalCoroutinesApi::class)
+// One suite per class under test, sharing its fakes.
+@Suppress("LargeClass")
 class RoomQuotaRepositoryTest {
     private val now = Instant.parse("2026-09-27T12:32:00Z")
     private val demo = DemoData.accounts(now)
@@ -62,14 +64,34 @@ class RoomQuotaRepositoryTest {
     fun `activation default and selection are persisted and deterministic`() =
         runTest(UnconfinedTestDispatcher()) {
             val calls = mutableListOf<String>()
-            val repo = repo({ calls += it.id; QuotaResult.Success(claude.snapshot!!) }, backgroundScope)
+            val repo =
+                repo(
+                    {
+                        calls += it.id
+                        QuotaResult.Success(claude.snapshot!!)
+                    },
+                    backgroundScope,
+                )
             listOf("first", "preferred", "last").forEach { repo.addAccount(account(it)) }
             repo.reorderAccounts(listOf("last", "first", "preferred"))
             repo.setDefaultAccount(Provider.Claude, "preferred")
             repo.setAccountEnabled("preferred", false)
-            val reopened = repo({ calls += it.id; QuotaResult.Success(claude.snapshot!!) }, backgroundScope)
-            assertEquals(false, reopened.current().first { it.account.id == "preferred" }.account.isEnabled)
-            assertEquals(true, reopened.current().first { it.account.id == "preferred" }.account.isDefault)
+            val reopened =
+                repo(
+                    {
+                        calls += it.id
+                        QuotaResult.Success(claude.snapshot!!)
+                    },
+                    backgroundScope,
+                )
+            assertEquals(
+                false,
+                reopened.current().first { it.account.id == "preferred" }.account.isEnabled,
+            )
+            assertEquals(
+                true,
+                reopened.current().first { it.account.id == "preferred" }.account.isDefault,
+            )
             assertEquals("last", reopened.selectAccount(Provider.Claude)?.id)
             reopened.refresh()
             assertEquals(listOf("last", "first"), calls)
@@ -586,9 +608,11 @@ class RoomQuotaRepositoryTest {
                 )
             repo.addAccount(claude.account)
             val refresh = async { repo.refresh(claude.account.id) }
-            repo.removeAccount(claude.account.id)
+            // Removal waits for the refresh, so it cannot run in this coroutine before the gate.
+            val removal = async { repo.removeAccount(claude.account.id) }
             gate.complete(Unit)
             refresh.await()
+            removal.await()
             assertEquals(emptyList(), repo.current())
 
             // The failure path must not resurrect it either.
@@ -604,9 +628,11 @@ class RoomQuotaRepositoryTest {
                     backgroundScope,
                 )
             val refresh2 = async { repo2.refresh(claude.account.id) }
-            repo2.removeAccount(claude.account.id)
+            // Removal waits for the refresh, so it cannot run in this coroutine before the gate.
+            val removal2 = async { repo2.removeAccount(claude.account.id) }
             gate2.complete(Unit)
             refresh2.await()
+            removal2.await()
             assertEquals(emptyList(), repo2.current())
         }
 

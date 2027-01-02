@@ -3,7 +3,6 @@ package dev.sebastiano.headroom
 import android.app.Application
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.preferencesDataStoreFile
-import dev.sebastiano.headroom.ui.accounts.PerplexityComputerAuthenticator
 import androidx.work.Configuration
 import dev.sebastiano.headroom.data.DataGraph
 import dev.sebastiano.headroom.data.DataGraphOwner
@@ -21,8 +20,9 @@ import dev.sebastiano.headroom.model.MotionPreference
 import dev.sebastiano.headroom.model.QuotaDisplay
 import dev.sebastiano.headroom.model.ThemePalette
 import dev.sebastiano.headroom.tile.HeadroomTileService
-import dev.sebastiano.headroom.ui.accounts.clearStaleMuseWebProfiles
 import dev.sebastiano.headroom.tile.TileSettings
+import dev.sebastiano.headroom.ui.accounts.PerplexityComputerAuthenticator
+import dev.sebastiano.headroom.ui.accounts.clearStaleMuseWebProfiles
 import dev.sebastiano.headroom.widget.HeadroomWidgetHost
 import dev.sebastiano.headroom.widget.WidgetConfigStore
 import dev.sebastiano.headroom.widget.WidgetUpdater

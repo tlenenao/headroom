@@ -31,14 +31,16 @@ class ExternalCredentialsTest {
     fun `a stale revision cannot delete a newer credential`() = runTest {
         val store = InMemoryExternalCredentialStore()
         val provider = ProviderId("provider-a")
-        val first = store.save(
-            ExternalStoredCredential(provider, "account", "old"),
-            expectedRevision = null,
-        )!!
-        val second = store.save(
-            ExternalStoredCredential(provider, "account", "new"),
-            expectedRevision = first.revision,
-        )!!
+        val first =
+            store.save(
+                ExternalStoredCredential(provider, "account", "old"),
+                expectedRevision = null,
+            )!!
+        val second =
+            store.save(
+                ExternalStoredCredential(provider, "account", "new"),
+                expectedRevision = first.revision,
+            )!!
 
         assertEquals(false, store.delete(provider, "account", first.revision))
         assertEquals("new", store.load(provider, "account")?.accessToken)

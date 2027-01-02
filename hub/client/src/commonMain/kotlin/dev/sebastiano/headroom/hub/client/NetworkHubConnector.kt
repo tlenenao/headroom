@@ -1,9 +1,9 @@
 package dev.sebastiano.headroom.hub.client
 
 import dev.sebastiano.headroom.hub.protocol.AccountActivationChange
-import dev.sebastiano.headroom.hub.protocol.DefaultAccountChange
 import dev.sebastiano.headroom.hub.protocol.AccountChange
 import dev.sebastiano.headroom.hub.protocol.AccountOrder
+import dev.sebastiano.headroom.hub.protocol.DefaultAccountChange
 import dev.sebastiano.headroom.hub.protocol.HubAddress
 import dev.sebastiano.headroom.hub.protocol.HubDevice
 import dev.sebastiano.headroom.hub.protocol.HubDevicePaths
@@ -432,7 +432,9 @@ private fun HttpRequestBuilder.describe(request: HubRequest) {
         is HubRequest.SetDefault -> {
             method = HttpMethod.Put
             url.encodedPath = HubLivePaths.DEFAULT_ACCOUNT
-            setBody(HubJson.encodeToString(DefaultAccountChange(request.provider, request.accountId)))
+            setBody(
+                HubJson.encodeToString(DefaultAccountChange(request.provider, request.accountId)),
+            )
         }
         is HubRequest.Sort -> {
             method = HttpMethod.Put

@@ -1,6 +1,7 @@
 package dev.sebastiano.headroom.data.account
 
 import android.content.Context
+import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import dev.sebastiano.headroom.auth.ExternalStoredCredential
 import dev.sebastiano.headroom.model.ProviderId
@@ -25,7 +26,12 @@ class EncryptedExternalCredentialStoreTest {
     }
 
     private fun credential(provider: String = "custom-provider", account: String = "account") =
-        ExternalStoredCredential(ProviderId(provider), account, "external-access", "external-refresh")
+        ExternalStoredCredential(
+            ProviderId(provider),
+            account,
+            "external-access",
+            "external-refresh",
+        )
 
     @Test
     fun `persists encrypted credentials and isolates provider account pairs`() = runTest {
@@ -43,10 +49,12 @@ class EncryptedExternalCredentialStoreTest {
 
     @Test
     fun `compare and swap rejects stale updates and deletes`() = runTest {
-        val store = EncryptedExternalCredentialStore(
-            context, XorCipher,
-            context.getSharedPreferences("external_store_cas_test", Context.MODE_PRIVATE),
-        )
+        val store =
+            EncryptedExternalCredentialStore(
+                context,
+                XorCipher,
+                context.getSharedPreferences("external_store_cas_test", Context.MODE_PRIVATE),
+            )
         val first = store.save(credential(), expectedRevision = null)!!
         assertNull(store.save(credential().copy(accessToken = "stale"), expectedRevision = null))
         val second = store.save(credential().copy(accessToken = "new"), first.revision)!!
@@ -60,13 +68,14 @@ class EncryptedExternalCredentialStoreTest {
 
     @Test
     fun `deletes unreadable encrypted payload using its persisted revision`() = runTest {
-        val prefs = context.getSharedPreferences("external_store_corrupt_test", Context.MODE_PRIVATE)
+        val prefs =
+            context.getSharedPreferences("external_store_corrupt_test", Context.MODE_PRIVATE)
         val store = EncryptedExternalCredentialStore(context, XorCipher, prefs)
         val saved = store.save(credential(), expectedRevision = null)!!
         val credentialKey = prefs.all.keys.single { it.startsWith("external:") }
 
         // Simulate ciphertext corruption while retaining the independent CAS revision.
-        prefs.edit().putString(credentialKey, "not-valid-ciphertext").commit()
+        prefs.edit { putString(credentialKey, "not-valid-ciphertext") }
         assertNull(store.load(saved.providerId, saved.accountId))
         assertFalse(store.delete(saved.providerId, saved.accountId, saved.revision + 1L))
         assertEquals("not-valid-ciphertext", prefs.getString(credentialKey, null))
@@ -84,7 +93,7 @@ class EncryptedExternalCredentialStoreTest {
         val credentialKey = prefs.all.keys.single { it.startsWith("external:") }
         val revisionKey = prefs.all.keys.single { it.startsWith("revision:external:") }
 
-        prefs.edit().putString(credentialKey, "corrupt").commit()
+        prefs.edit { putString(credentialKey, "corrupt") }
         assertNull(store.load(saved.providerId, saved.accountId))
 
         assertEquals(true, store.deleteIfPresent(saved.providerId, saved.accountId))
@@ -96,10 +105,12 @@ class EncryptedExternalCredentialStoreTest {
 
     @Test
     fun `revision keeps increasing after deletion`() = runTest {
-        val store = EncryptedExternalCredentialStore(
-            context, XorCipher,
-            context.getSharedPreferences("external_store_revision_test", Context.MODE_PRIVATE),
-        )
+        val store =
+            EncryptedExternalCredentialStore(
+                context,
+                XorCipher,
+                context.getSharedPreferences("external_store_revision_test", Context.MODE_PRIVATE),
+            )
         val first = store.save(credential(), expectedRevision = null)!!
         assertEquals(true, store.delete(first.providerId, first.accountId, first.revision))
         assertEquals(2L, store.save(credential(), expectedRevision = null)!!.revision)
