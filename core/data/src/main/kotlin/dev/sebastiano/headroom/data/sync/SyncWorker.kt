@@ -26,9 +26,11 @@ internal class SyncWorker(
     context: Context,
     params: WorkerParameters,
     private val repository: QuotaRepository,
+    private val refreshExternalAccounts: suspend () -> Unit = {},
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         repository.refresh()
+        refreshExternalAccounts()
         return Result.success()
     }
 
@@ -66,6 +68,7 @@ internal class HeadroomWorkerFactory(
     private val resetChecker: ResetChecker,
     private val repository: QuotaRepository,
     private val resetReminders: ResetReminders,
+    private val refreshExternalAccounts: suspend () -> Unit = {},
 ) : WorkerFactory() {
     override fun createWorker(
         appContext: Context,
@@ -75,7 +78,8 @@ internal class HeadroomWorkerFactory(
         when (workerClassName) {
             ResetCheckWorker::class.java.name ->
                 ResetCheckWorker(appContext, workerParameters, resetChecker)
-            SyncWorker::class.java.name -> SyncWorker(appContext, workerParameters, repository)
+            SyncWorker::class.java.name ->
+                SyncWorker(appContext, workerParameters, repository, refreshExternalAccounts)
             ResetReminderWorker::class.java.name ->
                 ResetReminderWorker(appContext, workerParameters, resetReminders)
             else -> null

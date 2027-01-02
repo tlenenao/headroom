@@ -86,6 +86,37 @@ class NetworkHubConnectionTest {
     }
 
     @Test
+    fun `account lifecycle requests use their dedicated endpoints`() = runTest {
+        val seen = mutableListOf<String>()
+        val connection = connection { request ->
+            seen += "${request.method.value} ${request.url.encodedPath}"
+            respond("", HttpStatusCode.NoContent)
+        }
+        connection.use {
+            assertEquals(
+                HubAnswer.Ok(true),
+                it.send("token", HubRequest.SetEnabled("account-1", false)),
+            )
+            assertEquals(
+                HubAnswer.Ok(true),
+                it.send("token", HubRequest.SetDefault("zai", "account-1")),
+            )
+            assertEquals(
+                HubAnswer.Ok(true),
+                it.send("token", HubRequest.SetDefault("zai", null)),
+            )
+        }
+        assertEquals(
+            listOf(
+                "PATCH /v1/accounts/account-1/activation",
+                "PUT /v1/accounts/default",
+                "PUT /v1/accounts/default",
+            ),
+            seen,
+        )
+    }
+
+    @Test
     fun `each step of a sign-in goes to its own address`() = runTest {
         val seen = mutableListOf<String>()
         val progress = SignInProgress("s", SignInStage.Working, secondsLeft = 5)

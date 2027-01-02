@@ -156,12 +156,25 @@ private fun JsonObject.keyedWindows(): List<QuotaWindow> = mapNotNull { (id, val
             ?: window.doubleOrNull("used_percent")
             ?: return@mapNotNull null
     quotaWindow(
-        id = id,
-        label = KIMI_WINDOW_LABELS[id] ?: fallbackWindowLabel(id),
-        usedPercent = usedPercent,
-        resetsAt = window.stringOrNull("resets_at")?.let(::parseInstant),
-        length = keyedWindowLength(id),
-    )
+            id = id,
+            label = KIMI_WINDOW_LABELS[id] ?: fallbackWindowLabel(id),
+            usedPercent = usedPercent,
+            resetsAt = window.stringOrNull("resets_at")?.let(::parseInstant),
+            length = keyedWindowLength(id),
+        )
+        .let { quota ->
+            val usedCredits = window.doubleOrNull("used_credits")
+            val monthlyLimit = window.doubleOrNull("monthly_limit")?.takeIf { it > 0.0 }
+            if (usedCredits != null && monthlyLimit != null) {
+                quota.copy(
+                    usedAmount = usedCredits,
+                    limitAmount = monthlyLimit,
+                    amountUnit = "credits",
+                )
+            } else {
+                quota
+            }
+        }
 }
 
 private fun keyedWindowLength(id: String): Duration? =

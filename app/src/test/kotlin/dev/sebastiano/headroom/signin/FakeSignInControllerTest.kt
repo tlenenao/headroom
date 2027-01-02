@@ -49,6 +49,15 @@ class FakeSignInControllerTest {
     }
 
     @Test
+    fun `Muse Web has a dedicated session entry state`() {
+        controller.start(Provider.MuseWeb)
+        assertEquals(
+            Provider.MuseWeb,
+            assertIs<SignInState.ApiKey>(controller.state.value).provider,
+        )
+    }
+
+    @Test
     fun `api key providers reject keys that are too short`() {
         controller.start(Provider.ZAi)
         assertIs<SignInState.ApiKey>(controller.state.value)

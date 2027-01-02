@@ -1,7 +1,9 @@
 package dev.sebastiano.headroom.hub.server
 
+import dev.sebastiano.headroom.hub.protocol.AccountActivationChange
 import dev.sebastiano.headroom.hub.protocol.AccountChange
 import dev.sebastiano.headroom.hub.protocol.AccountOrder
+import dev.sebastiano.headroom.hub.protocol.DefaultAccountChange
 import dev.sebastiano.headroom.hub.protocol.HubLivePaths
 import dev.sebastiano.headroom.hub.protocol.HubNoticePaths
 import dev.sebastiano.headroom.hub.protocol.LiveCapability
@@ -9,6 +11,7 @@ import dev.sebastiano.headroom.hub.protocol.LiveHistory
 import dev.sebastiano.headroom.hub.protocol.LivePoint
 import dev.sebastiano.headroom.hub.protocol.RefreshRequest
 import dev.sebastiano.headroom.hub.protocol.SettingsChange
+import dev.sebastiano.headroom.model.Provider
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -44,6 +47,38 @@ internal class LiveApi(
             put(HubLivePaths.ORDER) {
                 call.change<AccountOrder>(LiveCapability.SORT_ACCOUNTS) {
                     accounts.repository.reorderAccounts(it.ids)
+                    true
+                }
+            }
+            patch(HubLivePaths.activation("{id}")) {
+                call.change<AccountActivationChange>(LiveCapability.CHANGE_ACCOUNT_ACTIVATION) {
+                    change ->
+                    val accountId = call.parameters["id"].orEmpty()
+                    if (accounts.repository.current().none { it.account.id == accountId })
+                        return@change false
+                    try {
+                        accounts.repository.setAccountEnabled(accountId, change.isEnabled)
+                    } catch (_: IllegalStateException) {
+                        return@change false
+                    }
+                    true
+                }
+            }
+            put(HubLivePaths.DEFAULT_ACCOUNT) {
+                call.change<DefaultAccountChange>(
+                    LiveCapability.CHANGE_DEFAULT_ACCOUNT,
+                    BadRequest,
+                ) { change ->
+                    val provider = Provider.fromId(change.provider) ?: return@change false
+                    if (change.accountId != null) {
+                        val target =
+                            accounts.repository.current().firstOrNull {
+                                it.account.id == change.accountId
+                            } ?: return@change false
+                        if (target.account.provider != provider || !target.account.isEnabled)
+                            return@change false
+                    }
+                    accounts.repository.setDefaultAccount(provider, change.accountId)
                     true
                 }
             }

@@ -44,10 +44,9 @@ internal class RoomQuotaRepository(
     scope: CoroutineScope,
     private val retention: suspend () -> HistoryRetention = { HistoryRetention.LongTerm },
 ) : AccountsRepository {
+    private val inFlight = InFlightAccounts()
     private val refreshing = MutableStateFlow<Set<String>>(emptySet())
     private val lastCompactedAt = MutableStateFlow<Map<String, Instant>>(emptyMap())
-    private val inFlight = mutableMapOf<String, CompletableDeferred<Boolean>>()
-    private val inFlightLock = Mutex()
 
     override val accounts: StateFlow<List<AccountState>> =
         combine(dao.observeAccounts(), refreshing) { rows, busy ->
@@ -64,13 +63,16 @@ internal class RoomQuotaRepository(
                 planLabel = null,
                 fetchedAtEpochMs = null,
                 lastError = null,
+                isEnabled = account.isEnabled,
+                // A new account can become default only through the provider-scoped transaction.
+                isDefault = false,
             ),
         )
     }
 
     override suspend fun storeSnapshot(snapshot: QuotaSnapshot) {
         val accountId = snapshot.accountId
-        val job = claimInFlight(accountId, coalesce = false) ?: return
+        val job = inFlight.claim(accountId, coalesce = false) ?: return
         var completed = false
         try {
             val entity = dao.account(accountId)
@@ -93,13 +95,9 @@ internal class RoomQuotaRepository(
             }
             completed = true
         } finally {
-            releaseInFlight(accountId, job, completed)
+            inFlight.release(accountId, job, completed)
         }
     }
-
-    private fun initialResets(provider: Provider): ResetAvailability? =
-        if (provider == Provider.ZAi) ResetAvailability(emptyList(), requiresSignIn = true)
-        else null
 
     /** Names the account. A blank [nickname] removes the name, so the provider's name shows. */
     override suspend fun renameAccount(accountId: String, nickname: String?) {
@@ -117,65 +115,80 @@ internal class RoomQuotaRepository(
     }
 
     override suspend fun removeAccount(accountId: String) {
-        lastCompactedAt.update { it - accountId }
-        dao.deleteAccount(accountId)
+        val job = inFlight.claim(accountId, coalesce = false) ?: return
+        var completed = false
+        try {
+            lastCompactedAt.update { it - accountId }
+            dao.deleteAccount(accountId)
+            completed = true
+        } finally {
+            inFlight.release(accountId, job, completed)
+        }
+    }
+
+    override suspend fun setAccountEnabled(accountId: String, enabled: Boolean) {
+        val job = inFlight.claim(accountId, coalesce = false) ?: return
+        var completed = false
+        try {
+            check(order.updateEnabled(accountId, enabled) == 1) {
+                "Account does not exist: $accountId"
+            }
+            completed = true
+        } finally {
+            inFlight.release(accountId, job, completed)
+        }
+    }
+
+    override suspend fun setDefaultAccount(provider: Provider, accountId: String?) {
+        order.setDefault(provider.id, accountId)
+    }
+
+    override suspend fun selectAccount(provider: Provider, accountId: String?): Account? {
+        val entity =
+            if (accountId != null) {
+                order.account(accountId)?.takeIf { it.provider == provider.id && it.isEnabled }
+            } else order.preferredEnabled(provider.id)
+        return entity?.let {
+            Account(it.id, provider, it.label, it.nickname, it.isEnabled, it.isDefault)
+        }
     }
 
     override suspend fun refresh(accountId: String?) {
-        val targets = if (accountId != null) listOf(accountId) else dao.accounts().map { it.id }
+        val targets =
+            if (accountId != null) listOf(accountId)
+            else dao.accounts().filter { it.isEnabled }.map { it.id }
         coroutineScope { targets.map { async { refreshOne(it) } }.awaitAll() }
     }
 
     /** Claims the account's in-flight slot before touching the database, so callers coalesce. */
     private suspend fun refreshOne(accountId: String) {
-        val job = claimInFlight(accountId, coalesce = true) ?: return
+        val job = inFlight.claim(accountId, coalesce = true) ?: return
         refreshing.update { it + accountId }
         var completed = false
         try {
             val entity = dao.account(accountId)
-            if (entity != null) {
+            if (entity != null && entity.isEnabled) {
                 store(entity, fetchAccount(entity))
             }
             completed = true
         } finally {
             refreshing.update { it - accountId }
-            releaseInFlight(accountId, job, completed)
-        }
-    }
-
-    private suspend fun claimInFlight(
-        accountId: String,
-        coalesce: Boolean,
-    ): CompletableDeferred<Boolean>? {
-        while (true) {
-            val (job, existing) =
-                inFlightLock.withLock {
-                    val running = inFlight[accountId]
-                    if (running != null) {
-                        null to running
-                    } else {
-                        CompletableDeferred<Boolean>().also { inFlight[accountId] = it } to null
-                    }
-                }
-            if (job != null) return job
-            if (existing?.await() == true && coalesce) return null
-        }
-    }
-
-    private suspend fun releaseInFlight(
-        accountId: String,
-        job: CompletableDeferred<Boolean>,
-        completed: Boolean,
-    ) {
-        withContext(NonCancellable) {
-            inFlightLock.withLock { inFlight.remove(accountId) }
-            job.complete(completed)
+            inFlight.release(accountId, job, completed)
         }
     }
 
     private suspend fun fetchAccount(entity: AccountEntity): QuotaResult? {
         val provider = dev.sebastiano.headroom.model.Provider.fromId(entity.provider) ?: return null
-        return fetch(Account(entity.id, provider, entity.label))
+        return fetch(
+            Account(
+                entity.id,
+                provider,
+                entity.label,
+                entity.nickname,
+                entity.isEnabled,
+                entity.isDefault,
+            ),
+        )
     }
 
     private suspend fun store(entity: AccountEntity, result: QuotaResult?) {
@@ -270,5 +283,44 @@ internal class RoomQuotaRepository(
          * hour avoids re-scanning its history on every 15-minute sync.
          */
         val COMPACT_INTERVAL: Duration = 1.hours
+    }
+}
+
+private fun initialResets(provider: Provider): ResetAvailability? =
+    if (provider == Provider.ZAi) ResetAvailability(emptyList(), requiresSignIn = true) else null
+
+/** Lets one piece of work at a time run on an account. */
+private class InFlightAccounts {
+    private val running = mutableMapOf<String, CompletableDeferred<Boolean>>()
+    private val lock = Mutex()
+
+    suspend fun claim(
+        accountId: String,
+        coalesce: Boolean,
+    ): CompletableDeferred<Boolean>? {
+        while (true) {
+            val (job, existing) =
+                lock.withLock {
+                    val current = running[accountId]
+                    if (current != null) {
+                        null to current
+                    } else {
+                        CompletableDeferred<Boolean>().also { running[accountId] = it } to null
+                    }
+                }
+            if (job != null) return job
+            if (existing?.await() == true && coalesce) return null
+        }
+    }
+
+    suspend fun release(
+        accountId: String,
+        job: CompletableDeferred<Boolean>,
+        completed: Boolean,
+    ) {
+        withContext(NonCancellable) {
+            lock.withLock { running.remove(accountId) }
+            job.complete(completed)
+        }
     }
 }

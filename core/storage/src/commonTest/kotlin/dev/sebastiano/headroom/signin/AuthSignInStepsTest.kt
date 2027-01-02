@@ -3,6 +3,7 @@ package dev.sebastiano.headroom.signin
 import dev.sebastiano.headroom.auth.AuthHttpClient
 import dev.sebastiano.headroom.auth.AuthHttpResponse
 import dev.sebastiano.headroom.auth.AuthMethods
+import dev.sebastiano.headroom.auth.InMemoryTokenStore
 import dev.sebastiano.headroom.model.Provider
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,8 +32,14 @@ class AuthSignInStepsTest {
     @Test
     fun `an authorized device code brings the app to the front`() = runTest {
         var broughtToFront = 0
+        val methods = AuthMethods(http = http)
+        val registry = methods.connectorRegistry(InMemoryTokenStore())
         val steps =
-            AuthSignInSteps(AuthMethods(http = http), bringAppToFront = { broughtToFront++ })
+            AuthSignInSteps(
+                methods,
+                bringAppToFront = { broughtToFront++ },
+                connectorRegistry = registry,
+            )
         val session = steps.startDeviceCode(Provider.Kimi)
 
         assertEquals(0, broughtToFront)

@@ -3,7 +3,7 @@
 Headroom shows how much of your AI subscriptions you have left, and when each limit resets.
 It runs on Android phones and tablets, on iOS, and in the menu bar of your Mac.
 
-It works with **Claude, ChatGPT Codex, GitHub Copilot, Grok, Z.AI, Kimi Code, OpenCode Go, JetBrains AI and Muse**.
+It works with **Claude, ChatGPT Codex, GitHub Copilot, Grok, Z.AI, Kimi Code, OpenCode Go, JetBrains AI, DeepSeek (API balance), Manus and Muse Code** (Meta's developer CLI, not the consumer Muse app).
 
 <p align="center">
   <img src="docs/screenshots/overview.png" alt="Headroom on Android: the next reset, and the usage of each account" width="200">
@@ -18,6 +18,10 @@ It works with **Claude, ChatGPT Codex, GitHub Copilot, Grok, Z.AI, Kimi Code, Op
 > [!IMPORTANT]
 > Headroom is for personal use and has no affiliation with these providers.
 > It reads your usage from endpoints that the providers do not document. A provider can change or block them at any time, and its terms may not allow this access.
+
+## Provider distinction: Muse and Muse Code
+
+Headroom's existing Meta connector is for **Muse Code**, the terminal-based coding agent offered through Meta Model API. It authenticates through the Muse Code device sign-in and reads the `/muse-code/key` endpoint. It does **not** read usage or credits from the separate consumer **Muse** Android application (`muse.ai`). These are different products with separate subscriptions and usage allowances. Do not add a Muse Code account expecting it to show consumer Muse credits. Consumer Muse support is not implemented in this fork yet; it will only be marked supported after its own consumer-app authentication and usage source are independently verified.
 
 ## What you can do
 

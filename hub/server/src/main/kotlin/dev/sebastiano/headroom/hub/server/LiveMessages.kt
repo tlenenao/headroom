@@ -32,6 +32,8 @@ internal fun HubAccount.toMessage(can: Set<String>): LiveAccount {
         providerName = account.provider.displayName,
         label = account.label,
         nickname = account.nickname,
+        isEnabled = account.isEnabled,
+        isDefault = account.isDefault,
         quota = state.snapshot?.toMessage(resets.tickets),
         error = state.lastError?.toMessage(),
         isKeyExpired = state.authReason == AuthFailureReason.KeyExpired,

@@ -16,6 +16,7 @@ import dev.sebastiano.headroom.hub.protocol.MoveRequest
 import dev.sebastiano.headroom.hub.protocol.MovedAttempt
 import dev.sebastiano.headroom.hub.protocol.MovedEvent
 import dev.sebastiano.headroom.hub.protocol.MovedPoint
+import dev.sebastiano.headroom.hub.protocol.MovedSignIn
 import dev.sebastiano.headroom.hub.protocol.SignInRequest
 import dev.sebastiano.headroom.model.Account
 import dev.sebastiano.headroom.model.Provider
@@ -77,6 +78,27 @@ class MoveExportTest {
         assertEquals(setOf(SignInRequest.ZCODE), export("a", Provider.ZAi).links.keys)
         assertEquals(setOf(SignInRequest.CURSOR), export("a", Provider.Grok).links.keys)
         assertEquals(emptySet(), export("a", Provider.Claude).links.keys)
+    }
+
+    @Test
+    fun `a Muse Web session is exported as a web session`() = runTest {
+        signIns.save(
+            TokenSet(Provider.MuseWeb, CredentialKind.WebSession, "session-cookie", null, null)
+                .toCredential("muse-web-account"),
+            expectedRevision = null,
+        )
+
+        val moved =
+            export
+                .of(
+                    listOf(Account("muse-web-account", Provider.MuseWeb, "muse@example.com", null)),
+                    emptyList(),
+                )
+                .accounts
+                .single()
+
+        assertEquals(MovedSignIn.WEB_SESSION, moved.signIn.kind)
+        assertEquals("session-cookie", moved.signIn.accessToken)
     }
 
     @Test

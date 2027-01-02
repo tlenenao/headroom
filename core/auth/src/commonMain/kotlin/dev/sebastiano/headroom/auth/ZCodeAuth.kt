@@ -235,4 +235,7 @@ public object ZCodeCredential {
     private const val SUFFIX = "#zcode"
 
     public fun idFor(accountId: String): String = accountId + SUFFIX
+
+    public val namespace: LinkedCredentialNamespace =
+        LinkedCredentialNamespace("zcode", storageIdFor = ::idFor)
 }

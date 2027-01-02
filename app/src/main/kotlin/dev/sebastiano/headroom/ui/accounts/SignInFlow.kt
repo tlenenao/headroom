@@ -103,7 +103,7 @@ internal fun SignInFlow(
                     is SignInState.Starting -> Waiting(stringResource(R.string.signin_starting))
                     is SignInState.Browser -> BrowserStep(state, actions)
                     is SignInState.DeviceCode -> DeviceCodeStep(state, actions)
-                    is SignInState.ApiKey -> ApiKeyStep(state, actions, isOnHub)
+                    is SignInState.ApiKey -> ApiKeyStep(state, actions, isOnHub, again?.id)
                     is SignInState.Finishing -> FinishingStep(state)
                     is SignInState.SameAccount -> SameAccountStep(state, actions)
                     is SignInState.Success -> SuccessStep(state, actions)
@@ -211,17 +211,43 @@ private fun DeviceCodeStep(state: SignInState.DeviceCode, actions: AccountsActio
 }
 
 @Composable
-private fun ApiKeyStep(state: SignInState.ApiKey, actions: AccountsActions, isOnHub: Boolean) {
+private fun ApiKeyStep(
+    state: SignInState.ApiKey,
+    actions: AccountsActions,
+    isOnHub: Boolean,
+    accountId: String?,
+) {
+    val isMuseWeb = state.provider == dev.sebastiano.headroom.model.Provider.MuseWeb
+    val supportsIsolatedProfiles = remember {
+        androidx.webkit.WebViewFeature.isFeatureSupported(
+            androidx.webkit.WebViewFeature.MULTI_PROFILE,
+        )
+    }
+    if (isMuseWeb && !isOnHub && supportsIsolatedProfiles) {
+        MuseWebSessionStep(state, actions, accountId)
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-            stringResource(if (isOnHub) R.string.signin_key_body_hub else R.string.signin_key_body),
+            text =
+                when {
+                    isMuseWeb && isOnHub -> stringResource(R.string.muse_web_hub_cookie_body)
+                    isMuseWeb -> stringResource(R.string.muse_web_manual_cookie_body)
+                    isOnHub -> stringResource(R.string.signin_key_body_hub)
+                    else -> stringResource(R.string.signin_key_body)
+                },
             style = MaterialTheme.typography.bodyLarge,
         )
         var key by remember { mutableStateOf("") }
         OutlinedTextField(
             value = key,
             onValueChange = { key = it },
-            label = { Text(stringResource(R.string.signin_key_label)) },
+            label = {
+                Text(
+                    if (isMuseWeb) stringResource(R.string.muse_web_cookie_label)
+                    else stringResource(R.string.signin_key_label),
+                )
+            },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -236,27 +262,33 @@ private fun ApiKeyStep(state: SignInState.ApiKey, actions: AccountsActions, isOn
         )
         Button(onClick = { actions.onSubmitApiKey(key) }, modifier = Modifier.fillMaxWidth()) {
             ButtonIcon(HeadroomIcons.Key)
-            Text(stringResource(R.string.signin_key_submit))
+            Text(
+                if (isMuseWeb) stringResource(R.string.muse_web_cookie_submit)
+                else stringResource(R.string.signin_key_submit),
+            )
         }
     }
 }
 
 @Composable
 private fun apiKeyErrorText(state: SignInState.ApiKey): String =
-    when (state.rejection) {
-        ApiKeyRejection.Expired ->
-            stringResource(
-                R.string.signin_key_expired,
-                apiKeyProviderShortName(state.provider),
-                apiKeyConsoleName(state.provider),
-            )
-        ApiKeyRejection.Unauthorized ->
-            stringResource(R.string.signin_key_unauthorized, state.provider.displayName)
-        ApiKeyRejection.NoQuota ->
-            stringResource(R.string.signin_key_no_quota, state.provider.displayName)
-        ApiKeyRejection.Malformed,
-        null -> stringResource(R.string.signin_key_rejected)
-    }
+    if (state.provider == dev.sebastiano.headroom.model.Provider.MuseWeb) {
+        stringResource(R.string.muse_web_cookie_rejected)
+    } else
+        when (state.rejection) {
+            ApiKeyRejection.Expired ->
+                stringResource(
+                    R.string.signin_key_expired,
+                    apiKeyProviderShortName(state.provider),
+                    apiKeyConsoleName(state.provider),
+                )
+            ApiKeyRejection.Unauthorized ->
+                stringResource(R.string.signin_key_unauthorized, state.provider.displayName)
+            ApiKeyRejection.NoQuota ->
+                stringResource(R.string.signin_key_no_quota, state.provider.displayName)
+            ApiKeyRejection.Malformed,
+            null -> stringResource(R.string.signin_key_rejected)
+        }
 
 /** Nothing is left for the user to do: the header shows the work, and this says what it is. */
 @Composable

@@ -9,6 +9,7 @@ import dev.sebastiano.headroom.appdata.ResetHistory
 import dev.sebastiano.headroom.appdata.UsageHistory
 import dev.sebastiano.headroom.model.AccountState
 import dev.sebastiano.headroom.model.AlertPreferences
+import dev.sebastiano.headroom.model.ExternalAccountState
 import dev.sebastiano.headroom.model.OverviewSort
 import dev.sebastiano.headroom.model.PromptDismissals
 import dev.sebastiano.headroom.model.QuotaDisplay
@@ -57,6 +58,9 @@ class HomeViewModel(
     resetHistory: ResetHistory,
     tickInterval: Duration? = 1.minutes,
     private val savedStateHandle: SavedStateHandle,
+    private val externalAccountStates: StateFlow<List<ExternalAccountState>> =
+        MutableStateFlow(emptyList()),
+    private val externalProviderNames: Map<String, String> = emptyMap(),
     /** Whether the screens show how much of each limit is used or how much is left. */
     quotaDisplay: Flow<QuotaDisplay> = flowOf(QuotaDisplay.Used),
     /** How the overview orders the account cards. */
@@ -153,31 +157,45 @@ class HomeViewModel(
             Environment(demo, loaded, busy, now, choice.first, choice.second, dismissed)
         }
 
-    val state: StateFlow<HomeUiState> =
+    private val homeInputs =
         combine(accountsWithResets, alerts, pastResets, environment, resetBursts) {
-                (accounts, justReset),
-                switches,
-                history,
-                env,
-                bursts ->
+            accounts,
+            switches,
+            history,
+            env,
+            bursts ->
+            HomeInputs(accounts, switches, history, env, bursts)
+        }
+
+    val state: StateFlow<HomeUiState> =
+        combine(homeInputs, externalAccountStates) { input, externalAccounts ->
+                val (accounts, justReset) = input.accounts
                 homeUiState(
                         accounts = accounts,
-                        now = env.now,
-                        alerts = switches,
-                        pastResets = history,
-                        isDemo = env.isDemo,
-                        accountsLoaded = env.accountsLoaded,
-                        isRefreshing = env.isRefreshing,
+                        now = input.environment.now,
+                        alerts = input.alerts,
+                        pastResets = input.history,
+                        isDemo = input.environment.isDemo,
+                        accountsLoaded = input.environment.accountsLoaded,
+                        isRefreshing =
+                            input.environment.isRefreshing ||
+                                externalAccounts.any { it.isRefreshing },
                         justReset = justReset,
-                        cursorDismissed = env.cursorDismissed,
+                        cursorDismissed = input.environment.cursorDismissed,
                     )
                     .let { home ->
                         home.copy(
-                            display = env.display,
-                            accounts = home.accounts.sortedFor(env.sort),
-                            overviewSort = env.sort,
+                            display = input.environment.display,
+                            accounts = home.accounts.sortedFor(input.environment.sort),
+                            overviewSort = input.environment.sort,
                             accountsInYourOrder = home.accounts,
-                            resetBursts = bursts,
+                            resetBursts = input.bursts,
+                            externalAccounts = externalAccounts,
+                            externalProviderNames = externalProviderNames,
+                            lastSyncedAt =
+                                (listOfNotNull(home.lastSyncedAt) +
+                                        externalAccounts.mapNotNull { it.snapshot?.fetchedAt })
+                                    .maxOrNull(),
                         )
                     }
             }
@@ -360,7 +378,19 @@ class HomeViewModel(
                 isRefreshing = false,
                 accountsLoaded = accountsLoaded.value,
             )
-            .copy(sortLoaded = false)
+            .copy(
+                sortLoaded = false,
+                externalAccounts = externalAccountStates.value,
+                externalProviderNames = externalProviderNames,
+            )
+
+    private data class HomeInputs(
+        val accounts: Pair<List<AccountState>, Set<String>>,
+        val alerts: AlertSwitches,
+        val history: ResetHistories,
+        val environment: Environment,
+        val bursts: List<ResetBurst>,
+    )
 
     private data class Environment(
         val isDemo: Boolean,

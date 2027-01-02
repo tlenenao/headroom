@@ -10,6 +10,9 @@ public enum class CredentialKind {
 
     /** An API key the user pasted. It does not expire and never refreshes. */
     ApiKey,
+
+    /** Encrypted browser session cookie, scoped to one Muse Web account. */
+    WebSession,
 }
 
 /** Keys for [StoredCredential.extras] and [TokenSet.extras]. */

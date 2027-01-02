@@ -1,0 +1,15 @@
+{
+  "ok": true,
+  "request_id": "test-request",
+  "total_credits": 3450,
+  "free_credits": 0,
+  "periodic_credits": 3000,
+  "addon_credits": 250,
+  "pro_monthly_credits": 4000,
+  "event_credits": 0,
+  "refresh_credits": 200,
+  "max_refresh_credits": 300,
+  "next_refresh_time": "1893542400",
+  "refresh_interval": "daily",
+  "current_period_end": "1894320000"
+}

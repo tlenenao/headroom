@@ -5,6 +5,7 @@ import dev.sebastiano.headroom.auth.AuthMethod
 import dev.sebastiano.headroom.auth.AuthMethods
 import dev.sebastiano.headroom.auth.BrowserSignIn
 import dev.sebastiano.headroom.auth.DeviceCodePrompt
+import dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry
 import dev.sebastiano.headroom.auth.TokenSet
 import dev.sebastiano.headroom.data.account.DifferentAccountException
 import dev.sebastiano.headroom.data.account.InvalidApiKeyException
@@ -239,26 +240,30 @@ public class AuthSignInSteps(
     private val methods: AuthMethods,
     /** Where the success page's "Return to Headroom" link points. */
     private val returnUrl: String = RETURN_URL,
+    private val connectorRegistry: ProviderAuthConnectorRegistry? = null,
     /**
      * Brings the app back in front of the browser when a redirect cannot, and when a device-code
      * sign-in is authorized.
      */
     private val bringAppToFront: () -> Unit = {},
 ) : SignInSteps {
+    private fun method(provider: Provider): AuthMethod =
+        connectorRegistry?.get(provider)?.beginSignIn() ?: methods.forProvider(provider)
+
     override fun kindOf(provider: Provider): SignInKind =
-        when (methods.forProvider(provider)) {
+        when (method(provider)) {
             is AuthMethod.Browser -> SignInKind.Browser
             is AuthMethod.DeviceCode -> SignInKind.DeviceCode
             is AuthMethod.ApiKey -> SignInKind.ApiKey
         }
 
     override suspend fun startBrowser(provider: Provider): BrowserSession {
-        val method = methods.forProvider(provider) as AuthMethod.Browser
+        val method = method(provider) as AuthMethod.Browser
         return BrowserAdapter(method.flow.start(returnUrl, bringAppToFront))
     }
 
     override suspend fun startDeviceCode(provider: Provider): DeviceSession {
-        val method = methods.forProvider(provider) as AuthMethod.DeviceCode
+        val method = method(provider) as AuthMethod.DeviceCode
         val prompt = method.flow.start()
         return DeviceAdapter(prompt, onAuthorized = bringAppToFront) {
             method.flow.awaitTokens(prompt)
@@ -266,7 +271,7 @@ public class AuthSignInSteps(
     }
 
     override fun apiKeyTokens(provider: Provider, key: String): TokenSet =
-        (methods.forProvider(provider) as AuthMethod.ApiKey).tokens(key)
+        (method(provider) as AuthMethod.ApiKey).tokens(key)
 
     /** Starts the ZCode sign-in that a Z.AI account's resets need. It shows no code. */
     public suspend fun startZCode(): DeviceSession {

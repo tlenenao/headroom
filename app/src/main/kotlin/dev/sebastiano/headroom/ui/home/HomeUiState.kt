@@ -5,6 +5,7 @@ import dev.sebastiano.headroom.designsystem.PaceChipState
 import dev.sebastiano.headroom.model.AuthFailureReason
 import dev.sebastiano.headroom.model.ChartSummary
 import dev.sebastiano.headroom.model.CursorPrompt
+import dev.sebastiano.headroom.model.ExternalAccountState
 import dev.sebastiano.headroom.model.OverviewSort
 import dev.sebastiano.headroom.model.Provider
 import dev.sebastiano.headroom.model.QuotaBalance
@@ -43,6 +44,9 @@ data class HomeUiState(
     val accountsInYourOrder: List<AccountSummary> = accounts,
     /** Resets seen while the app was open whose confetti has not played yet. */
     val resetBursts: List<ResetBurst> = emptyList(),
+    /** Quota snapshots for dynamically installed providers, separate from built-in accounts. */
+    val externalAccounts: List<ExternalAccountState> = emptyList(),
+    val externalProviderNames: Map<String, String> = emptyMap(),
 )
 
 @Immutable

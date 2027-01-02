@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -79,6 +80,7 @@ fun OverviewScreen(
     onOpenSettings: () -> Unit,
     onSortChange: (OverviewSort) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenExternalAccount: (String) -> Unit = {},
     columns: Int = 1,
     selectedAccountId: String? = null,
     bottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
@@ -141,19 +143,12 @@ fun OverviewScreen(
                     fullWidth("demo") { DemoBanner(onAddAccount = onOpenAccounts) }
                 }
                 hubBanners(hub)
-                state.nextReset?.let { next ->
-                    fullWidth("next") {
-                        NextResetCard(
-                            next = next,
-                            now = state.now,
-                            formatter = formatter,
-                            onAlertChange = onNextResetAlertChange,
-                            onAllResets = onAllResets,
-                            modifier = Modifier.delightAnchor(NEXT_RESET_ANCHOR),
-                        )
-                    }
-                }
-                if (state.accounts.isEmpty() && hub.unknown.isEmpty()) {
+                nextResetItem(state, formatter, onNextResetAlertChange, onAllResets)
+                if (
+                    state.accounts.isEmpty() &&
+                        state.externalAccounts.isEmpty() &&
+                        hub.unknown.isEmpty()
+                ) {
                     fullWidth("empty") { NoAccounts() }
                 } else {
                     fullWidth("section") { SectionHeader(state, onSortChange) }
@@ -187,8 +182,28 @@ fun OverviewScreen(
                         }
                     }
                 }
+                externalAccountCards(state, onOpenExternalAccount)
             }
         }
+    }
+}
+
+private fun LazyGridScope.nextResetItem(
+    state: HomeUiState,
+    formatter: ResetFormatter,
+    onAlertChange: (Boolean) -> Unit,
+    onAllResets: () -> Unit,
+) {
+    val next = state.nextReset ?: return
+    fullWidth("next") {
+        NextResetCard(
+            next = next,
+            now = state.now,
+            formatter = formatter,
+            onAlertChange = onAlertChange,
+            onAllResets = onAllResets,
+            modifier = Modifier.delightAnchor(NEXT_RESET_ANCHOR),
+        )
     }
 }
 
@@ -224,7 +239,7 @@ private fun SectionHeader(state: HomeUiState, onSortChange: (OverviewSort) -> Un
     }
 }
 
-internal fun androidx.compose.foundation.lazy.grid.LazyGridScope.fullWidth(
+internal fun LazyGridScope.fullWidth(
     key: String,
     content: @Composable () -> Unit,
 ) {

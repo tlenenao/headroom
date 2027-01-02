@@ -18,7 +18,10 @@ class LiveStateTest {
         // Later steps of the hub added more. A hub from before does not send it.
         val accountEnd = """"can":["refresh","rename"]"""
         val sent =
-            SAVED.replace(accountEnd, """$accountEnd,"attempts":[],"needsCheck":false""")
+            SAVED.replace(
+                    accountEnd,
+                    """$accountEnd,"attempts":[],"needsCheck":false,"isEnabled":true,"isDefault":false""",
+                )
                 .replace(
                     """"keepLongHistory":true""",
                     """"keepLongHistory":true,"useResetsMinutes":0""",
@@ -45,6 +48,14 @@ class LiveStateTest {
     @Test
     fun `a change says only what changes`() {
         assertEquals("""{"syncMinutes":0}""", HubJson.encodeToString(SettingsChange(0)))
+        assertEquals(
+            """{"isEnabled":false}""",
+            HubJson.encodeToString(AccountActivationChange(false)),
+        )
+        assertEquals(
+            """{"provider":"zai","accountId":"a1"}""",
+            HubJson.encodeToString(DefaultAccountChange("zai", "a1")),
+        )
         assertEquals("""{"nickname":""}""", HubJson.encodeToString(AccountChange("")))
         assertEquals("{}", HubJson.encodeToString(RefreshRequest()))
     }

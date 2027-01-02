@@ -21,6 +21,8 @@ import dev.sebastiano.headroom.model.QuotaDisplay
 import dev.sebastiano.headroom.model.ThemePalette
 import dev.sebastiano.headroom.tile.HeadroomTileService
 import dev.sebastiano.headroom.tile.TileSettings
+import dev.sebastiano.headroom.ui.accounts.PerplexityComputerAuthenticator
+import dev.sebastiano.headroom.ui.accounts.clearStaleMuseWebProfiles
 import dev.sebastiano.headroom.widget.HeadroomWidgetHost
 import dev.sebastiano.headroom.widget.WidgetConfigStore
 import dev.sebastiano.headroom.widget.WidgetUpdater
@@ -121,9 +123,13 @@ open class HeadroomApplication :
     @OptIn(FlowPreview::class)
     override fun onCreate() {
         super.onCreate()
+        if (usesDataLayer) runCatching { clearStaleMuseWebProfiles() }
         if (!usesDataLayer) return
         registerActivityLifecycleCallbacks(foreground)
         dataGraph.start()
+        dataGraph.installPerplexityComputerRuntime(
+            PerplexityComputerAuthenticator(this),
+        )
         appScope.launch {
             dataGraph.settings.settings
                 .map { it.motion == MotionPreference.Reduced }

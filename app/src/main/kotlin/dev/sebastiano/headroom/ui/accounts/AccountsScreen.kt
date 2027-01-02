@@ -96,6 +96,9 @@ data class AccountsActions(
     val onReorder: (orderedIds: List<String>) -> Unit,
     /** Says which of the hub's accounts it is, or null for another one, and if that is sure. */
     val onAnswerSameAccount: (accountId: String?, isSure: Boolean) -> Unit = { _, _ -> },
+    val onConnectExternal: (dev.sebastiano.headroom.model.ProviderId) -> Unit = {},
+    val onRefreshExternal: (String) -> Unit = {},
+    val onRemoveExternal: (String) -> Unit = {},
 )
 
 /**
@@ -263,6 +266,7 @@ private fun AccountList(state: AccountsUiState, actions: AccountsActions) {
                 onDropped = onDropped,
                 modifier = width,
             )
+            externalAccountItems(state, actions, width)
             item {
                 Button(
                     onClick = actions.onAddAccount,
@@ -387,7 +391,7 @@ private fun rowPlacementSpec(): FiniteAnimationSpec<IntOffset>? =
 private val ROW_GAP = 2.dp
 
 /** The space between the groups on the screen: the title, the note, the accounts, the button. */
-private val SECTION_SPACING = 12.dp
+internal val SECTION_SPACING = 12.dp
 
 @Composable
 private fun ProviderPicker(actions: AccountsActions) {

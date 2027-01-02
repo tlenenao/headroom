@@ -87,6 +87,9 @@ class KimiQuotaFetcherTest {
             snapshot.windows.map { it.kind },
         )
         assertEquals(25.0, snapshot.windows[0].usedPercent)
+        assertEquals(2000.0, snapshot.windows[0].usedAmount)
+        assertEquals(10000.0, snapshot.windows[0].limitAmount)
+        assertEquals("credits", snapshot.windows[0].amountUnit)
         assertEquals(Instant.parse("2026-05-01T00:00:00Z"), snapshot.windows[0].resetsAt)
     }
 

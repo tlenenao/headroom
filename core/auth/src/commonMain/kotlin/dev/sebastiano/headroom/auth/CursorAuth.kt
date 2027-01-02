@@ -178,5 +178,8 @@ public object CursorCredential {
 
     public fun idFor(accountId: String): String = accountId + SUFFIX
 
+    public val namespace: LinkedCredentialNamespace =
+        LinkedCredentialNamespace("cursor", storageIdFor = ::idFor)
+
     public fun isCursorId(accountId: String): Boolean = accountId.endsWith(SUFFIX)
 }

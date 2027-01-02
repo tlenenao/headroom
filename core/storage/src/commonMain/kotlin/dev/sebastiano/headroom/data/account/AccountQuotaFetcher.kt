@@ -8,10 +8,14 @@ import dev.sebastiano.headroom.auth.ZCodeCredential
 import dev.sebastiano.headroom.auth.ZCodeTokens
 import dev.sebastiano.headroom.model.Account
 import dev.sebastiano.headroom.model.Provider
+import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.model.QuotaErrorKind
 import dev.sebastiano.headroom.model.QuotaResult
 import dev.sebastiano.headroom.quota.CursorSignIn
+import dev.sebastiano.headroom.quota.ProviderConnectorRegistry
 import dev.sebastiano.headroom.quota.ProviderCredentials
+import dev.sebastiano.headroom.quota.ProviderQuotaFetcherRegistry
+import dev.sebastiano.headroom.quota.ProviderQuotaResult
 import dev.sebastiano.headroom.quota.QuotaFetchers
 import dev.sebastiano.headroom.quota.ResetClients
 import dev.sebastiano.headroom.quota.ResetRead
@@ -43,15 +47,35 @@ import kotlinx.io.IOException
  */
 public class AccountQuotaFetcher(
     private val credentials: CredentialProvider,
-    private val fetchers: QuotaFetchers,
+    private val connectors: ProviderConnectorRegistry,
     private val resets: ResetClients = ResetClients.None,
+    private val runtime: ProviderRuntimeRegistry? = null,
+    private val externalQuotaFetchers: ProviderQuotaFetcherRegistry =
+        runtime?.externalQuotas ?: ProviderQuotaFetcherRegistry(),
+    private val externalCredentialsResolver:
+        dev.sebastiano.headroom.quota.ExternalProviderCredentialsResolver? =
+        null,
 ) {
+    /** Source-compatible adapter for callers that still construct the legacy fetcher collection. */
+    public constructor(
+        credentials: CredentialProvider,
+        fetchers: QuotaFetchers,
+        resets: ResetClients = ResetClients.None,
+        runtime: ProviderRuntimeRegistry? = null,
+    ) : this(credentials, fetchers.connectors, resets, runtime)
+
     public suspend fun fetch(account: Account): QuotaResult {
+        // Once the unified runtime is supplied it is authoritative: a quota-only registration
+        // must not be used when the matching auth connector is absent (or vice versa).
         val fetcher =
-            fetchers.getOrNull(account.provider)
+            if (runtime != null) {
+                runtime.getById(account.provider.id)?.quotaFetcher
+            } else {
+                connectors.getOrNull(account.provider)?.quotaFetcher
+            }
                 ?: return QuotaResult.Failure(
                     QuotaErrorKind.Unknown,
-                    "No quota fetcher for ${account.provider}",
+                    "No complete provider runtime for ${account.provider.id}",
                 )
         val credential =
             try {
@@ -103,6 +127,85 @@ public class AccountQuotaFetcher(
     }
 
     /**
+     * Executes an open-ended provider fetch with credentials already validated by its auth
+     * integration. Provider and account identities are checked at this boundary so a buggy
+     * connector cannot return another account's quota or impersonate a different provider.
+     *
+     * This accepts [ProviderId] rather than [Account]: the persisted Account model is still
+     * enum-backed. External account storage is being migrated separately. No credential is read,
+     * refreshed, or persisted by this method.
+     */
+    /**
+     * Resolves and validates an external account's credentials through its auth integration, then
+     * executes its registered quota fetcher. This is the normal end-to-end entry point for
+     * dynamically installed providers; callers do not need to pass raw credentials around.
+     */
+    public suspend fun fetchExternal(
+        providerId: ProviderId,
+        accountId: String,
+    ): ProviderQuotaResult {
+        require(accountId.isNotBlank()) { "An external quota fetch needs an account id" }
+        val resolver =
+            externalCredentialsResolver
+                ?: return ProviderQuotaResult.Failure(
+                    QuotaErrorKind.Auth,
+                    "No external credential resolver is configured for " + providerId,
+                )
+        val resolved =
+            try {
+                resolver.resolve(providerId, accountId)
+            } catch (failure: AuthException) {
+                return ProviderQuotaResult.Failure(failure.toErrorKind(), failure.message.orEmpty())
+            } catch (failure: IOException) {
+                return ProviderQuotaResult.Failure(
+                    QuotaErrorKind.Unknown,
+                    failure.message.orEmpty(),
+                )
+            }
+                ?: return ProviderQuotaResult.Failure(
+                    QuotaErrorKind.Auth,
+                    "No usable credentials for external account " + accountId,
+                )
+        return fetchExternal(providerId, accountId, resolved)
+    }
+
+    public suspend fun fetchExternal(
+        providerId: ProviderId,
+        accountId: String,
+        credentials: ProviderCredentials,
+    ): ProviderQuotaResult {
+        require(accountId.isNotBlank()) { "An external quota fetch needs an account id" }
+        val fetcher =
+            externalQuotaFetchers.get(providerId)
+                ?: return ProviderQuotaResult.Failure(
+                    QuotaErrorKind.Unknown,
+                    "No external quota fetcher registered for " + providerId,
+                )
+        return when (val result = fetcher.fetch(credentials)) {
+            is ProviderQuotaResult.Failure -> result
+            is ProviderQuotaResult.Success -> {
+                val snapshot = result.snapshot
+                when {
+                    snapshot.providerId != providerId ->
+                        ProviderQuotaResult.Failure(
+                            QuotaErrorKind.Unknown,
+                            "External quota fetcher returned provider " +
+                                snapshot.providerId +
+                                " for " +
+                                providerId,
+                        )
+                    snapshot.accountId != accountId ->
+                        ProviderQuotaResult.Failure(
+                            QuotaErrorKind.Unknown,
+                            "External quota fetcher returned a snapshot for a different account",
+                        )
+                    else -> result
+                }
+            }
+        }
+    }
+
+    /**
      * The credential of [account] as the reset redeemers need it, refreshed when needed. A reset
      * only ever uses a provider's own token, so this does not resolve a second sign-in's: waiting
      * on one that does not answer would hold up a redeem, which the user is racing a clock to make.
@@ -132,9 +235,21 @@ public class AccountQuotaFetcher(
     private suspend fun cursorSignIn(account: Account): CursorSignIn? {
         if (account.provider != Provider.Grok) return null
         return try {
-            CursorSignIn.Ready(
-                credentials.validCredential(CursorCredential.idFor(account.id)).accessToken,
-            )
+            val credential =
+                if (runtime != null) {
+                    runtime
+                        .getById(account.provider.id)
+                        ?.validateLinked(account.id, CursorCredential.namespace)
+                        ?: throw AuthException.SignInFailed(
+                            "No complete provider runtime for ${account.provider.id}",
+                        )
+                } else {
+                    credentials.validCredential(
+                        CursorCredential.idFor(account.id),
+                        account.provider,
+                    )
+                }
+            CursorSignIn.Ready(credential.accessToken)
         } catch (failure: AuthException) {
             when (failure) {
                 is AuthException.NotSignedIn,
@@ -155,7 +270,20 @@ public class AccountQuotaFetcher(
     private suspend fun zCodeSignIn(account: Account): ZCodeSignIn? {
         if (account.provider != Provider.ZAi) return null
         return try {
-            val credential = credentials.validCredential(ZCodeCredential.idFor(account.id))
+            val credential =
+                if (runtime != null) {
+                    runtime
+                        .getById(account.provider.id)
+                        ?.validateLinked(account.id, ZCodeCredential.namespace)
+                        ?: throw AuthException.SignInFailed(
+                            "No complete provider runtime for ${account.provider.id}",
+                        )
+                } else {
+                    credentials.validCredential(
+                        ZCodeCredential.idFor(account.id),
+                        account.provider,
+                    )
+                }
             val tokens = credential.refreshToken?.let(ZCodeTokens::decode)
             if (tokens == null) ZCodeSignIn.Missing
             else ZCodeSignIn.Ready(tokens.zCodeJwt, credential.accessToken)
@@ -176,7 +304,14 @@ public class AccountQuotaFetcher(
     }
 
     private suspend fun validCredential(account: Account): StoredCredential =
-        credentials.validCredential(account.id)
+        if (runtime != null) {
+            runtime.getById(account.provider.id)?.validate(account.id)
+                ?: throw AuthException.SignInFailed(
+                    "No complete provider runtime for ${account.provider.id}",
+                )
+        } else {
+            credentials.validCredential(account.id, account.provider)
+        }
 
     private fun StoredCredential.toProviderCredentials(
         zCode: ZCodeSignIn?,

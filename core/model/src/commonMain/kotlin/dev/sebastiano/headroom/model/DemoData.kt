@@ -107,6 +107,12 @@ public object DemoData {
                     weekly("weekly", "Weekly", 41.0, now.plus(4968.minutes)),
                     session("five_hour", 57.0, now.plus(96.minutes)),
                 ),
+                state(
+                    Account("demo-muse-web", Provider.MuseWeb, "sam@example.com"),
+                    "Muse",
+                    now,
+                    weekly("weekly", "Weekly", 28.0, now.plus(3968.minutes)),
+                ),
             )
 
     /**

@@ -75,6 +75,7 @@ internal class MoveReader(private val identity: AccountIdentity) {
             when (kind) {
                 MovedSignIn.OAUTH -> CredentialKind.OAuth
                 MovedSignIn.API_KEY -> CredentialKind.ApiKey
+                MovedSignIn.WEB_SESSION -> CredentialKind.WebSession
                 else -> return null
             }
         return TokenSet(

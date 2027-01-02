@@ -12,6 +12,8 @@ public data class Account(
     val label: String,
     /** The name the user gave the account, or null when they did not name it. */
     val nickname: String? = null,
+    val isEnabled: Boolean = true,
+    val isDefault: Boolean = false,
 ) {
     /** The name to show: the user's name for the account, or the provider's name. */
     val name: String

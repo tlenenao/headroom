@@ -186,11 +186,14 @@ private fun howToSignIn(provider: Provider): String =
         Provider.Codex,
         Provider.JetBrains -> "Sign in, then paste the address of a page here"
         Provider.ZAi,
-        Provider.OpenCodeGo -> "Paste an API key"
+        Provider.OpenCodeGo,
+        Provider.DeepSeek,
+        Provider.Manus -> "Paste an API key"
         Provider.Copilot,
         Provider.Grok,
         Provider.Kimi,
         Provider.Muse -> "Type a short code on a web page"
+        Provider.MuseWeb -> "Sign in to muse.ai and provide the browser session cookie"
     }
 
 internal fun HTML.removeAccountPage(account: HubAccount, others: List<HubAccount>) =

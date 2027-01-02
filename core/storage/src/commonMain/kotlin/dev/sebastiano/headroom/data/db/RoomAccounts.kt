@@ -2,6 +2,7 @@ package dev.sebastiano.headroom.data.db
 
 import dev.sebastiano.headroom.data.AccountsRepository
 import dev.sebastiano.headroom.model.Account
+import dev.sebastiano.headroom.model.ExternalAccountsRepository
 import dev.sebastiano.headroom.model.HistoryRetention
 import dev.sebastiano.headroom.model.QuotaResult
 import dev.sebastiano.headroom.model.ResetEventLog
@@ -24,3 +25,10 @@ public fun roomAccounts(
 /** The reset history in such a database. */
 public fun roomResetEvents(quotas: QuotaDao, clock: () -> Instant): ResetEventLog =
     RoomResetEventLog(quotas, clock)
+
+/** Persistent catalogue for providers installed dynamically at runtime. */
+public fun roomExternalAccounts(
+    quotas: QuotaDao,
+    order: AccountOrderDao,
+    scope: CoroutineScope,
+): ExternalAccountsRepository = RoomExternalAccountsRepository(quotas, order, scope)

@@ -11,6 +11,7 @@ import dev.sebastiano.headroom.hub.protocol.SettingsChange
 import dev.sebastiano.headroom.model.Account
 import dev.sebastiano.headroom.model.AccountState
 import dev.sebastiano.headroom.model.AppSettings
+import dev.sebastiano.headroom.model.Provider
 import dev.sebastiano.headroom.model.QuotaSnapshot
 import dev.sebastiano.headroom.model.ResetAvailability
 import dev.sebastiano.headroom.model.SettingsRepository
@@ -81,8 +82,6 @@ public class HubAccounts(private val live: HubLive, scope: CoroutineScope) : Acc
         }
     }
 
-    private fun HubView.isAfter(number: Long) = (state?.number ?: 0) > number
-
     /** Reads the accounts once, for an app that does not follow the hub now. */
     public suspend fun catchUp(): Boolean = live.catchUp()
 
@@ -128,13 +127,6 @@ public class HubAccounts(private val live: HubLive, scope: CoroutineScope) : Acc
         )
     }
 
-    private fun LivePoint.toPoint() =
-        UsagePoint(
-            Instant.fromEpochMilliseconds(at),
-            usedPercent,
-            resetsAt?.let(Instant::fromEpochMilliseconds),
-        )
-
     override suspend fun removeAccount(accountId: String) {
         live.send(HubRequest.Remove(accountId))
     }
@@ -152,6 +144,18 @@ public class HubAccounts(private val live: HubLive, scope: CoroutineScope) : Acc
     override suspend fun storeSnapshot(snapshot: QuotaSnapshot): Unit = Unit
 
     override suspend fun relabelAccount(accountId: String, label: String): Unit = Unit
+
+    override suspend fun setAccountEnabled(accountId: String, enabled: Boolean) {
+        check(live.send(HubRequest.SetEnabled(accountId, enabled))) {
+            "The hub refused to change account activation"
+        }
+    }
+
+    override suspend fun setDefaultAccount(provider: Provider, accountId: String?) {
+        check(live.send(HubRequest.SetDefault(provider.id, accountId))) {
+            "The hub refused to change the default account"
+        }
+    }
 
     private fun accountsOf(view: HubView?): List<AccountState> {
         val canSignIn = LiveCapability.ADD_ACCOUNT in view?.state?.can.orEmpty()
@@ -212,3 +216,12 @@ public class HubOrOwnSettings(private val own: SettingsRepository, private val l
 /** How the hub counts it: 0 for "only when I open Headroom". */
 private val SyncFrequency.minutes: Int
     get() = period?.inWholeMinutes?.toInt() ?: 0
+
+private fun HubView.isAfter(number: Long) = (state?.number ?: 0) > number
+
+private fun LivePoint.toPoint() =
+    UsagePoint(
+        Instant.fromEpochMilliseconds(at),
+        usedPercent,
+        resetsAt?.let(Instant::fromEpochMilliseconds),
+    )

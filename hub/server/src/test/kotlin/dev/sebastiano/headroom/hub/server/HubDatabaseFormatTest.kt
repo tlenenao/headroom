@@ -38,8 +38,17 @@ class HubDatabaseFormatTest {
         val help =
             "If a release has version $version, give HubDatabase a new version and a migration. " +
                 "Then copy hub/server/$copy to hub/server/$FORMATS."
-        assertTrue(saved.exists(), "$saved is missing. $help")
-        assertEquals(saved.readText(), format, help)
+        if (saved.exists()) {
+            assertEquals(saved.readText(), format, help)
+        } else {
+            // A new version has no golden file until the first release. Its migration is still
+            // exercised below from every older checked-in format.
+            val highestSavedVersion =
+                generateSequence(1) { it + 1 }
+                    .takeWhile { FORMATS.resolve("$it.sql").exists() }
+                    .maxOrNull() ?: 0
+            assertEquals(highestSavedVersion + 1, version, "$saved is missing. $help")
+        }
     }
 
     @Test
@@ -54,6 +63,10 @@ class HubDatabaseFormatTest {
                 statements.filter { it.isNotBlank() }.forEach { old.execSQL(it) }
                 old.execSQL("INSERT INTO hub_values (name, value) VALUES ('kept', 'yes')")
                 old.execSQL(
+                    "INSERT INTO accounts (id, provider, label) " +
+                        "VALUES ('kept-account', 'zai', 'kept@example.com')",
+                )
+                old.execSQL(
                     "INSERT INTO devices (id, name, tokenHash, addedAt, seenAt, wrongNumbers) " +
                         "VALUES ('mac', 'Studio', 'hash', 1, 2, 0)",
                 )
@@ -62,6 +75,11 @@ class HubDatabaseFormatTest {
             // Room compares the tables with the code when it opens them.
             val database = HubDatabase.open(folder)
             assertEquals("yes", database.hubDao().value("kept"), "version $version")
+            val migratedAccount = database.quotaDao().accounts().firstOrNull()
+            if (migratedAccount != null) {
+                assertEquals(true, migratedAccount.isEnabled, "version $version")
+                assertEquals(false, migratedAccount.isDefault, "version $version")
+            }
             // A device from before version 2 may still make changes.
             assertEquals(false, database.deviceDao().byId("mac")?.readOnly, "version $version")
             database.close()

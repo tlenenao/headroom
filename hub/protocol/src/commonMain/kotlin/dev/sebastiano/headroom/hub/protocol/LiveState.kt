@@ -19,10 +19,16 @@ public object HubLivePaths {
     /** `PATCH` with a [SettingsChange]. */
     public const val SETTINGS: String = "/v1/settings"
 
+    /** `PUT` with a [DefaultAccountChange]. */
+    public const val DEFAULT_ACCOUNT: String = "/v1/accounts/default"
+
     public const val SECONDS_BETWEEN_SIGNS: Int = 20
 
     /** `PATCH` with an [AccountChange], or `DELETE`. */
     public fun account(id: String): String = "/v1/accounts/$id"
+
+    /** `PATCH` with an [AccountActivationChange]. */
+    public fun activation(id: String): String = "/v1/accounts/$id/activation"
 
     /** `GET` a [LiveHistory]. The parameter [WINDOW] has the ID of the window. */
     public fun history(accountId: String): String = "/v1/accounts/$accountId/history"
@@ -49,6 +55,8 @@ public object LiveCapability {
 
     /** Say that the account's resets are right, see [HubResetPaths.confirm]. */
     public const val CONFIRM_RESETS: String = "confirmResets"
+    public const val CHANGE_ACCOUNT_ACTIVATION: String = "changeAccountActivation"
+    public const val CHANGE_DEFAULT_ACCOUNT: String = "changeDefaultAccount"
 
     /** Give the app's accounts to the hub, see [HubMovePaths]. */
     public const val MOVE_ACCOUNTS: String = "moveAccounts"
@@ -125,6 +133,8 @@ public data class LiveAccount(
     val attempts: List<LiveAttempt> = emptyList(),
     val needsCheck: Boolean = false,
     val mark: String? = null,
+    val isEnabled: Boolean = true,
+    val isDefault: Boolean = false,
 )
 
 /** What the last sync that worked found. */
@@ -220,6 +230,12 @@ public data class LivePoint(val at: Long, val usedPercent: Double, val resetsAt:
 
 /** What is null stays as it is. @property nickname an empty one removes the name. */
 @Serializable public data class AccountChange(val nickname: String? = null)
+
+/** Whether the hub should sync this account. */
+@Serializable public data class AccountActivationChange(val isEnabled: Boolean)
+
+/** The default account for one provider, or null to clear it. */
+@Serializable public data class DefaultAccountChange(val provider: String, val accountId: String?)
 
 /** Accounts that are not in [ids] come after the others. */
 @Serializable public data class AccountOrder(val ids: List<String>)

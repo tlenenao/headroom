@@ -25,8 +25,11 @@ class AuthMethodsTest {
                 Provider.Kimi to AuthMethod.DeviceCode::class,
                 Provider.ZAi to AuthMethod.ApiKey::class,
                 Provider.OpenCodeGo to AuthMethod.ApiKey::class,
+                Provider.DeepSeek to AuthMethod.ApiKey::class,
+                Provider.Manus to AuthMethod.ApiKey::class,
                 Provider.JetBrains to AuthMethod.Browser::class,
                 Provider.Muse to AuthMethod.DeviceCode::class,
+                Provider.MuseWeb to AuthMethod.ApiKey::class,
             ),
             kinds,
         )
@@ -87,6 +90,19 @@ class AuthMethodsTest {
             assertIs<AuthMethod.DeviceCode>(methods.forProvider(Provider.Muse)).flow.provider,
         )
         assertFalse(Provider.Muse in methods.refreshers)
+    }
+
+    @Test
+    fun `Muse Web uses a session cookie credential without a refresher`() {
+        val method = assertIs<AuthMethod.ApiKey>(methods.forProvider(Provider.MuseWeb))
+        val tokens = method.tokens("__Secure-session=fixture; csrf=abc")
+        assertEquals(Provider.MuseWeb, tokens.provider)
+        assertEquals(CredentialKind.WebSession, tokens.kind)
+        assertEquals("__Secure-session=fixture; csrf=abc", tokens.accessToken)
+        assertNull(tokens.refreshToken)
+        assertNull(tokens.expiresAt)
+        assertFalse(Provider.MuseWeb in methods.refreshers)
+        assertFailsWith<AuthException.SignInFailed> { method.tokens("not-a-cookie") }
     }
 
     @Test

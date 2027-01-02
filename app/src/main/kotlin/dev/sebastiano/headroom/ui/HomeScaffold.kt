@@ -73,9 +73,12 @@ import dev.sebastiano.headroom.R
 import dev.sebastiano.headroom.designsystem.HeadroomIcons
 import dev.sebastiano.headroom.designsystem.HeadroomMotion
 import dev.sebastiano.headroom.designsystem.animationsEnabled
+import dev.sebastiano.headroom.model.ExternalAccountState
 import dev.sebastiano.headroom.model.OverviewSort
 import dev.sebastiano.headroom.ui.components.CursorConnect
 import dev.sebastiano.headroom.ui.detail.DetailScreen
+import dev.sebastiano.headroom.ui.detail.ExternalAccountActions
+import dev.sebastiano.headroom.ui.detail.ExternalAccountDetailScreen
 import dev.sebastiano.headroom.ui.home.DetailUiState
 import dev.sebastiano.headroom.ui.home.HomeUiState
 import dev.sebastiano.headroom.ui.overview.HubBanners
@@ -116,6 +119,7 @@ internal fun HomeScaffold(
     /** The Stats tab, given the space to leave at the bottom for the floating toolbar. */
     stats: @Composable (bottomPadding: androidx.compose.ui.unit.Dp) -> Unit,
     modifier: Modifier = Modifier,
+    external: ExternalAccountActions = ExternalAccountActions(),
     openAccountRequest: OpenAccountRequest? = null,
     onConsumeOpenAccount: () -> Unit = {},
     settingsReveal: PageReveal? = null,
@@ -185,6 +189,7 @@ internal fun HomeScaffold(
                             detail = detail,
                             details = details,
                             onRefresh = onRefresh,
+                            external = external,
                             onSelectAccount = onSelectAccount,
                             onSortChange = onSortChange,
                             onAllResets = { selectTab(HomeTab.Resets) },
@@ -315,6 +320,7 @@ private fun OverviewPanes(
     detail: DetailUiState?,
     details: DetailActions,
     onRefresh: () -> Unit,
+    external: ExternalAccountActions,
     onSelectAccount: (String) -> Unit,
     onSortChange: (OverviewSort) -> Unit,
     onAllResets: () -> Unit,
@@ -327,20 +333,40 @@ private fun OverviewPanes(
     opener: AccountOpener,
     hub: HubBanners,
 ) {
-    OpenDetailEffect(navigator, opener, onSelectAccount)
     val scope = rememberCoroutineScope()
+    var selectedExternalAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    OpenDetailEffect(navigator, opener) { accountId ->
+        selectedExternalAccountId = null
+        onSelectAccount(accountId)
+    }
     // Outlives the cards, which leave while the detail is full screen: see SeenValues.
     val seen = remember { SeenValues() }
-    ListDetailPanes(navigator = navigator, width = width, detail = detail, details = details) {
-        shared,
-        twoPanes ->
+    val selectedExternal =
+        home.externalAccounts.firstOrNull { it.account.id == selectedExternalAccountId }
+    ListDetailPanes(
+        navigator = navigator,
+        width = width,
+        detail = detail,
+        details = details,
+        externalAccount = selectedExternal,
+        externalProviderName =
+            selectedExternal?.let { home.externalProviderNames[it.account.providerId.value] },
+        external = external,
+    ) { shared, twoPanes ->
         OverviewScreen(
             state = home,
             formatter = details.formatter,
             onRefresh = onRefresh,
             onOpenAccount = { id ->
+                selectedExternalAccountId = null
                 onSelectAccount(id)
                 scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, id) }
+            },
+            onOpenExternalAccount = { id ->
+                selectedExternalAccountId = id
+                scope.launch {
+                    navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, "external:$id")
+                }
             },
             onNextResetAlertChange = { enabled ->
                 home.nextReset?.let { details.onAlertChange(it.accountId, it.windowId, enabled) }
@@ -452,6 +478,9 @@ private fun ListDetailPanes(
     width: LayoutWidth,
     detail: DetailUiState?,
     details: DetailActions,
+    externalAccount: ExternalAccountState? = null,
+    externalProviderName: String? = null,
+    external: ExternalAccountActions = ExternalAccountActions(),
     detailOrigin: String = "",
     list: @Composable (shared: SharedElements?, twoPanes: Boolean) -> Unit,
 ) {
@@ -497,6 +526,18 @@ private fun ListDetailPanes(
                         if (animate) motionDataProvider.calculateDefaultExitTransition(paneRole)
                         else fadeOut(fast),
                 ) {
+                    if (externalAccount != null) {
+                        ExternalAccountDetailScreen(
+                            account = externalAccount,
+                            providerName =
+                                externalProviderName ?: externalAccount.account.providerId.value,
+                            actions = external,
+                            onBack = { scope.launch { navigator.navigateBack() } },
+                            onRemoveFinish = { scope.launch { navigator.navigateBack() } },
+                            modifier = Modifier.background(MaterialTheme.colorScheme.surface),
+                        )
+                        return@AnimatedPane
+                    }
                     val current = detail ?: return@AnimatedPane
                     if (twoPanes) {
                         DetailPane(current, details)

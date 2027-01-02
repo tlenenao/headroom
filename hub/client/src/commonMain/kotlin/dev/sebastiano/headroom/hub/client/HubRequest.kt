@@ -12,6 +12,10 @@ public sealed interface HubRequest {
 
     public data class Remove(val accountId: String) : HubRequest
 
+    public data class SetEnabled(val accountId: String, val enabled: Boolean) : HubRequest
+
+    public data class SetDefault(val provider: String, val accountId: String?) : HubRequest
+
     public data class Sort(val accountIds: List<String>) : HubRequest
 
     /** The user has looked at the resets of an account that an app moved to the hub. */

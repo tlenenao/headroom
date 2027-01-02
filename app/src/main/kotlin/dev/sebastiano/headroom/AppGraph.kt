@@ -155,6 +155,7 @@ class AppGraph(
     val updateHub: () -> Unit = {},
     /** Whether the accounts are on the user's hub, for all their devices. */
     private val isOnHub: Flow<Boolean> = flowOf(false),
+    val external: ExternalAccountsAccess = ExternalAccountsAccess(),
 ) {
     /** The resets of every account, read through the reset provider. */
     val resets: ResetCenter =
@@ -178,6 +179,9 @@ class AppGraph(
                 resetHistory = resetHistory,
                 tickInterval = tickInterval,
                 savedStateHandle = createSavedStateHandle(),
+                externalAccountStates = external.states,
+                externalProviderNames =
+                    external.providers.associate { it.providerId.value to it.displayName },
                 quotaDisplay = settings.settings.map { it.quotaDisplay }.distinctUntilChanged(),
                 overviewSort = settings.settings.map { it.overviewSort }.distinctUntilChanged(),
                 saveOverviewSort = settings::setOverviewSort,
@@ -217,6 +221,7 @@ class AppGraph(
                 removeAccount = removeAccount,
                 reorderAccounts = reorderAccounts,
                 isOnHub = isOnHub,
+                external = external,
             )
         }
     }
@@ -263,16 +268,13 @@ class AppGraph(
                     hasHub = { data?.hub?.accounts?.isOn == true },
                     hubChanges = isOnHub,
                 )
-            // The app's task is under the browser tab, so this start is allowed; MainActivity is
-            // singleTask, so it clears the tab above it.
-            val bringAppToFront = {
-                context.startActivity(
-                    Intent(context, MainActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            }
+            val bringAppToFront = { bringToFront(context) }
             val steps = data?.let {
-                AuthSignInSteps(it.authMethods, bringAppToFront = bringAppToFront)
+                AuthSignInSteps(
+                    it.authMethods,
+                    bringAppToFront = bringAppToFront,
+                    connectorRegistry = it.providerAuthConnectors,
+                )
             }
             val signInController =
                 if (data == null || steps == null) {
@@ -346,6 +348,15 @@ class AppGraph(
                 confirmResets = { ids -> data?.hub?.confirmResets(ids) },
                 updateHub = { data?.hub?.link?.updating?.start() },
                 isOnHub = isOnHub,
+                external = ExternalAccountsAccess.of(data),
+            )
+        }
+
+        private fun bringToFront(context: Context) {
+            // The app's task is under the browser tab, so this start is allowed; MainActivity is
+            // singleTask, so it clears the tab above it.
+            context.startActivity(
+                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }
 

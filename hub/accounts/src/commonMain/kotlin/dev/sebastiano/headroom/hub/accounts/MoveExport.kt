@@ -153,6 +153,7 @@ private fun StoredCredential.toMoved() =
             when (kind) {
                 CredentialKind.OAuth -> MovedSignIn.OAUTH
                 CredentialKind.ApiKey -> MovedSignIn.API_KEY
+                CredentialKind.WebSession -> MovedSignIn.WEB_SESSION
             },
         accessToken = accessToken,
         refreshToken = refreshToken,

@@ -10,6 +10,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 
+private val MUSE_COOKIE =
+    Regex(
+        """(?:__Secure-|__Host-)?[A-Za-z0-9_=-]+=[^ ;,]+(?:; ?(?:__Secure-|__Host-)?[A-Za-z0-9_=-]+=[^ ;,]+)*""",
+    )
+
 /** How the user signs in to one provider, ready to use. */
 public sealed interface AuthMethod {
     public val provider: Provider
@@ -42,12 +47,16 @@ public sealed interface AuthMethod {
         public fun tokens(key: String, label: String? = null): TokenSet {
             val trimmed = key.trim()
             if (trimmed.isEmpty()) throw AuthException.SignInFailed("Enter an API key")
-            if (trimmed.any(Char::isWhitespace)) {
+            val isMuseWebSession = provider == Provider.MuseWeb
+            if (!isMuseWebSession && trimmed.any(Char::isWhitespace)) {
                 throw AuthException.SignInFailed("An API key cannot contain spaces")
+            }
+            if (isMuseWebSession && !MUSE_COOKIE.matches(trimmed)) {
+                throw AuthException.SignInFailed("Enter a valid Muse web session cookie")
             }
             return TokenSet(
                 provider = provider,
-                kind = CredentialKind.ApiKey,
+                kind = if (isMuseWebSession) CredentialKind.WebSession else CredentialKind.ApiKey,
                 accessToken = trimmed,
                 refreshToken = null,
                 expiresAt = null,
@@ -128,8 +137,12 @@ public class AuthMethods(
             Provider.Copilot -> AuthMethod.DeviceCode(DeviceCodeFlow(copilot, clock))
             Provider.Kimi -> AuthMethod.DeviceCode(DeviceCodeFlow(kimi, clock))
             Provider.Muse -> AuthMethod.DeviceCode(DeviceCodeFlow(muse, clock))
+            // Muse Web signs in through its isolated Android WebView and stores a session cookie.
+            Provider.MuseWeb -> AuthMethod.ApiKey(provider)
             Provider.ZAi,
-            Provider.OpenCodeGo -> AuthMethod.ApiKey(provider)
+            Provider.OpenCodeGo,
+            Provider.DeepSeek,
+            Provider.Manus -> AuthMethod.ApiKey(provider)
         }
 
     /**
@@ -159,6 +172,22 @@ public class AuthMethods(
         val page = WebUri.parseOrNull(url)
         val host = page?.host?.lowercase() ?: return false
         return page.scheme == "https" && (host == site || host.endsWith(".$site"))
+    }
+
+    /**
+     * Builds the operational authentication registry for every provider in the application. Each
+     * connector shares this instance's real sign-in flows and the supplied encrypted store.
+     */
+    public fun connectorRegistry(
+        store: TokenStore,
+        credentials: CredentialProvider = credentialProvider(store),
+    ): ProviderAuthConnectorRegistry {
+        // Every provider connector shares the application's per-account refresh coalescer.
+        return ProviderAuthConnectorRegistry(
+            Provider.entries.map { provider ->
+                ProviderAuthConnector(provider, this, store, credentials)
+            },
+        )
     }
 
     /** A [CredentialProvider] over [store] that refreshes with [refreshers]. */

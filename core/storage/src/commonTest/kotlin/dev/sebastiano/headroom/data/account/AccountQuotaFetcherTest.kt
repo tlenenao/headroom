@@ -1,6 +1,7 @@
 package dev.sebastiano.headroom.data.account
 
 import dev.sebastiano.headroom.auth.AuthException
+import dev.sebastiano.headroom.auth.AuthMethods
 import dev.sebastiano.headroom.auth.CredentialExtras
 import dev.sebastiano.headroom.auth.CredentialKind
 import dev.sebastiano.headroom.auth.CredentialProvider
@@ -13,6 +14,7 @@ import dev.sebastiano.headroom.auth.ZCodeCredential
 import dev.sebastiano.headroom.auth.ZCodeTokens
 import dev.sebastiano.headroom.model.Account
 import dev.sebastiano.headroom.model.Provider
+import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.model.QuotaErrorKind
 import dev.sebastiano.headroom.model.QuotaResult
 import dev.sebastiano.headroom.model.QuotaSnapshot
@@ -22,6 +24,10 @@ import dev.sebastiano.headroom.model.ResetScope
 import dev.sebastiano.headroom.model.WindowKind
 import dev.sebastiano.headroom.quota.CursorSignIn
 import dev.sebastiano.headroom.quota.ProviderCredentials
+import dev.sebastiano.headroom.quota.ProviderQuotaFetcher
+import dev.sebastiano.headroom.quota.ProviderQuotaFetcherRegistry
+import dev.sebastiano.headroom.quota.ProviderQuotaResult
+import dev.sebastiano.headroom.quota.ProviderQuotaSnapshot
 import dev.sebastiano.headroom.quota.QuotaFetcher
 import dev.sebastiano.headroom.quota.QuotaFetchers
 import dev.sebastiano.headroom.quota.ResetClients
@@ -85,12 +91,160 @@ class AccountQuotaFetcherTest {
     ) = AccountQuotaFetcher(CredentialProvider(store, refreshers), QuotaFetchers(fetchers.toList()))
 
     @Test
+    fun `external account fetch resolves credentials before quota execution`() = runTest {
+        val providerId = ProviderId("resolver-provider")
+        var requested: Pair<ProviderId, String>? = null
+        val externalFetcher =
+            object : ProviderQuotaFetcher {
+                override val providerId = providerId
+
+                override suspend fun fetch(credentials: ProviderCredentials): ProviderQuotaResult {
+                    assertEquals("resolved-token", credentials.accessToken)
+                    return ProviderQuotaResult.Success(
+                        ProviderQuotaSnapshot(providerId, "account-7", "Pro", emptyList(), now),
+                    )
+                }
+            }
+        val quotas = QuotaFetchers(emptyList())
+        val accountFetcher =
+            AccountQuotaFetcher(
+                CredentialProvider(store, emptyMap()),
+                quotas.connectors,
+                externalQuotaFetchers = ProviderQuotaFetcherRegistry(listOf(externalFetcher)),
+                externalCredentialsResolver =
+                    dev.sebastiano.headroom.quota.ExternalProviderCredentialsResolver {
+                        provider,
+                        account ->
+                        requested = provider to account
+                        ProviderCredentials(accessToken = "resolved-token")
+                    },
+            )
+
+        val result = accountFetcher.fetchExternal(providerId, "account-7")
+
+        assertIs<ProviderQuotaResult.Success>(result)
+        assertEquals(providerId to "account-7", requested)
+    }
+
+    @Test
+    fun `external quota fetch uses validated credentials and checks returned identities`() =
+        runTest {
+            val providerId = ProviderId("my-provider")
+            val externalFetcher =
+                object : ProviderQuotaFetcher {
+                    override val providerId = providerId
+
+                    override suspend fun fetch(
+                        credentials: ProviderCredentials,
+                    ): ProviderQuotaResult =
+                        ProviderQuotaResult.Success(
+                            ProviderQuotaSnapshot(
+                                providerId = providerId,
+                                accountId = "external-account",
+                                planLabel = "Pro",
+                                windows = emptyList(),
+                                fetchedAt = now,
+                            ),
+                        )
+                }
+            val externalRegistry = ProviderQuotaFetcherRegistry(listOf(externalFetcher))
+            val legacyQuotas = QuotaFetchers(emptyList())
+            val accountFetcher =
+                AccountQuotaFetcher(
+                    CredentialProvider(store, emptyMap()),
+                    legacyQuotas.connectors,
+                    runtime = null,
+                    externalQuotaFetchers = externalRegistry,
+                )
+            val credentials = ProviderCredentials(accessToken = "already-validated")
+
+            val result = accountFetcher.fetchExternal(providerId, "external-account", credentials)
+
+            assertIs<ProviderQuotaResult.Success>(result)
+            assertEquals("external-account", result.snapshot.accountId)
+            assertEquals(providerId, result.snapshot.providerId)
+
+            val mismatched =
+                accountFetcher.fetchExternal(providerId, "another-account", credentials)
+            assertEquals(
+                QuotaErrorKind.Unknown,
+                assertIs<ProviderQuotaResult.Failure>(mismatched).kind,
+            )
+
+            val missing =
+                accountFetcher.fetchExternal(ProviderId("missing-provider"), "a1", credentials)
+            assertEquals(
+                QuotaErrorKind.Unknown,
+                assertIs<ProviderQuotaResult.Failure>(missing).kind,
+            )
+        }
+
+    @Test
     fun `passes the access token and labels the snapshot with our account id`() = runTest {
         val claude = RecordingFetcher(Provider.Claude)
         saveCredential("a1", Provider.Claude)
         val result = fetcherFor(claude).fetch(Account("a1", Provider.Claude, "sam"))
         assertEquals("access-a1", claude.seen.single().accessToken)
         assertEquals("a1", assertIs<QuotaResult.Success>(result).snapshot.accountId)
+    }
+
+    @Test
+    fun `runtime registry supplies the primary account credential source`() = runTest {
+        val runtimeStore = InMemoryTokenStore()
+        runtimeStore.save(
+            StoredCredential(
+                Provider.Claude,
+                "runtime-account",
+                CredentialKind.OAuth,
+                "runtime-key",
+                null,
+                null,
+            ),
+            expectedRevision = null,
+        )
+        val recorders = Provider.entries.associateWith(::RecordingFetcher)
+        val quotas = QuotaFetchers(recorders.values.toList())
+        val runtime =
+            ProviderRuntimeRegistry(
+                AuthMethods(http = { error("No network expected") })
+                    .connectorRegistry(runtimeStore),
+                quotas,
+            )
+        // The legacy store is deliberately empty: once a runtime is supplied, its auth connector
+        // is the single source of truth for both primary and linked credentials.
+        val fetcher =
+            AccountQuotaFetcher(
+                CredentialProvider(store, emptyMap()),
+                quotas,
+                runtime = runtime,
+            )
+
+        fetcher.fetch(Account("runtime-account", Provider.Claude, "sam"))
+
+        assertEquals("runtime-key", recorders.getValue(Provider.Claude).seen.single().accessToken)
+    }
+
+    @Test
+    fun `an incomplete runtime never falls back to quota-only or legacy credentials`() = runTest {
+        saveCredential("legacy-account", Provider.Claude)
+        val quota = RecordingFetcher(Provider.Claude)
+        val quotas = QuotaFetchers(listOf(quota))
+        val runtime =
+            ProviderRuntimeRegistry(
+                dev.sebastiano.headroom.auth.ProviderAuthConnectorRegistry(),
+                quotas,
+            )
+        val fetcher =
+            AccountQuotaFetcher(
+                CredentialProvider(store, emptyMap()),
+                quotas,
+                runtime = runtime,
+            )
+
+        val result = fetcher.fetch(Account("legacy-account", Provider.Claude, "sam"))
+
+        assertEquals(QuotaErrorKind.Unknown, assertIs<QuotaResult.Failure>(result).kind)
+        assertEquals(emptyList(), quota.seen)
     }
 
     @Test
@@ -168,6 +322,18 @@ class AccountQuotaFetcherTest {
                 .fetch(Account("nope", Provider.Claude, "sam"))
         assertEquals(QuotaErrorKind.Auth, assertIs<QuotaResult.Failure>(result).kind)
     }
+
+    @Test
+    fun `a credential stored under another provider account is never sent to a fetcher`() =
+        runTest {
+            val grok = RecordingFetcher(Provider.Grok)
+            saveCredential("shared-id", Provider.Claude)
+
+            val result = fetcherFor(grok).fetch(Account("shared-id", Provider.Grok, "sam"))
+
+            assertEquals(QuotaErrorKind.Auth, assertIs<QuotaResult.Failure>(result).kind)
+            assertEquals(emptyList(), grok.seen)
+        }
 
     @Test
     fun `a rejected refresh is an auth failure and a network error stays a network failure`() =
