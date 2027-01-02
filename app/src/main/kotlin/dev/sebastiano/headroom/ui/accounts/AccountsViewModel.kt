@@ -12,6 +12,8 @@ import dev.sebastiano.headroom.model.QuotaRepository
 import dev.sebastiano.headroom.signin.SignInController
 import dev.sebastiano.headroom.signin.SignInState
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -61,6 +63,8 @@ data class AccountsUiState(
     val isOnHub: Boolean = false,
     val externalAccounts: List<ExternalAccountState> = emptyList(),
     val externalProviders: List<ExternalProviderOption> = emptyList(),
+    /** Why the last action on an external account failed, if it did. */
+    val externalError: String? = null,
 )
 
 /** The accounts screen: lists accounts and walks the user through adding one. */
@@ -83,6 +87,8 @@ class AccountsViewModel(
     /** The account being signed in again, or null for a new sign-in. */
     private val again = MutableStateFlow<AccountRow?>(null)
 
+    private val externalRunner = ExternalActionRunner(viewModelScope)
+
     private val accounts = repository.accounts
 
     private val rows =
@@ -101,8 +107,12 @@ class AccountsViewModel(
         }
 
     val state: StateFlow<AccountsUiState> =
-        combine(builtInState, external.states) { builtIn, states ->
-                builtIn.copy(externalAccounts = states, externalProviders = external.providers)
+        combine(builtInState, external.states, externalRunner.error) { builtIn, states, error ->
+                builtIn.copy(
+                    externalAccounts = states,
+                    externalProviders = external.providers,
+                    externalError = error,
+                )
             }
             .stateIn(
                 viewModelScope,
@@ -135,17 +145,17 @@ class AccountsViewModel(
 
     /** Connects a new account through the generic external-provider lifecycle manager. */
     fun connectExternal(providerId: ProviderId) {
-        viewModelScope.launch {
+        externalRunner.run("Could not connect this account") {
             external.connect(providerId, UUID.randomUUID().toString())
         }
     }
 
     fun refreshExternal(accountId: String) {
-        viewModelScope.launch { external.actions.refresh(accountId) }
+        externalRunner.run("Could not refresh this account") { external.actions.refresh(accountId) }
     }
 
     fun removeExternal(accountId: String) {
-        viewModelScope.launch { external.actions.remove(accountId) }
+        externalRunner.run("Could not remove this account") { external.actions.remove(accountId) }
     }
 
     fun pickProvider(provider: Provider) {
@@ -191,6 +201,26 @@ class AccountsViewModel(
 
     private companion object {
         const val STOP_TIMEOUT = 5_000L
+    }
+}
+
+/** Runs actions on external accounts, keeping why the last one failed rather than crashing. */
+private class ExternalActionRunner(private val scope: CoroutineScope) {
+    val error = MutableStateFlow<String?>(null)
+
+    fun run(failureMessage: String, action: suspend () -> Unit) {
+        error.value = null
+        scope.launch {
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (
+                // Whatever the provider or the store threw is shown to the user.
+                @Suppress("TooGenericExceptionCaught") failure: Throwable,) {
+                error.value = failure.message ?: failureMessage
+            }
+        }
     }
 }
 
