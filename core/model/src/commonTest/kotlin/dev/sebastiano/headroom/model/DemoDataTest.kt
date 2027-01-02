@@ -30,7 +30,13 @@ class DemoDataTest {
         val accounts = DemoData.manyAccounts(now)
 
         assertEquals(DemoData.accounts(now), accounts.take(4))
-        assertEquals(Provider.entries.toSet(), accounts.map { it.account.provider }.toSet())
+        // DeepSeek and Manus have no demo account: these pictures are of widget gauges, and
+        // DeepSeek
+        // sells prepaid credit, which has none.
+        assertEquals(
+            Provider.entries.toSet() - setOf(Provider.DeepSeek, Provider.Manus),
+            accounts.map { it.account.provider }.toSet(),
+        )
         assertEquals(accounts.size, accounts.map { it.account.id }.toSet().size)
         assertTrue(accounts.all { it.primaryWindow != null })
     }

@@ -120,7 +120,9 @@ private fun Provider.authenticationMethods(): Set<ProviderAuthenticationMethod> 
         Provider.Kimi,
         Provider.Muse -> setOf(ProviderAuthenticationMethod.DeviceCode)
         Provider.ZAi,
-        Provider.OpenCodeGo -> setOf(ProviderAuthenticationMethod.ApiKey)
+        Provider.OpenCodeGo,
+        Provider.DeepSeek,
+        Provider.Manus -> setOf(ProviderAuthenticationMethod.ApiKey)
         Provider.MuseWeb ->
             setOf(
                 ProviderAuthenticationMethod.WebSession,

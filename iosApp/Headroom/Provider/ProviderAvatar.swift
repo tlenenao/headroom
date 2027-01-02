@@ -36,6 +36,8 @@ struct ProviderAvatar: View {
         case "jetbrains": (PolarShape(lobes: 4, depth: 0.08), Color(red: 0.75, green: 0.18, blue: 0.39))
         case "muse": (PolarShape(lobes: 6, depth: 0.065), Color(red: 0.10, green: 0.41, blue: 0.58))
         case "muse-web": (PolarShape(lobes: 6, depth: 0.065), Color(red: 0.08, green: 0.38, blue: 0.54))
+        case "deepseek": (PolarShape(lobes: 10, depth: 0.09), Color(red: 0.26, green: 0.36, blue: 0.75))
+        case "manus": (PolarShape(lobes: 4, depth: 0.09), Color(red: 0.72, green: 0.25, blue: 0.36))
         default: (PolarShape(lobes: 0, depth: 0), .secondary)
         }
     }

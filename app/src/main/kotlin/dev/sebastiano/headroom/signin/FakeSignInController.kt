@@ -74,7 +74,9 @@ class FakeSignInController(initial: SignInState = SignInState.Idle) : SignInCont
             Provider.Muse -> SignInState.DeviceCode(provider, DEMO_USER_CODE, DEMO_VERIFICATION_URL)
             Provider.MuseWeb,
             Provider.ZAi,
-            Provider.OpenCodeGo -> SignInState.ApiKey(provider)
+            Provider.OpenCodeGo,
+            Provider.DeepSeek,
+            Provider.Manus -> SignInState.ApiKey(provider)
         }
 
     companion object {

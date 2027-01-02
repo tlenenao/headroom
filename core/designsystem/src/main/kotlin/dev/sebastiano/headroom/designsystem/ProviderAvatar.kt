@@ -71,6 +71,8 @@ fun providerShape(provider: Provider): RoundedPolygon =
         Provider.JetBrains -> MaterialShapes.Gem
         Provider.Muse,
         Provider.MuseWeb -> MaterialShapes.Cookie6Sided
+        Provider.DeepSeek -> MaterialShapes.Arch
+        Provider.Manus -> MaterialShapes.Cookie4Sided
     }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

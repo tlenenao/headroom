@@ -186,7 +186,9 @@ private fun howToSignIn(provider: Provider): String =
         Provider.Codex,
         Provider.JetBrains -> "Sign in, then paste the address of a page here"
         Provider.ZAi,
-        Provider.OpenCodeGo -> "Paste an API key"
+        Provider.OpenCodeGo,
+        Provider.DeepSeek,
+        Provider.Manus -> "Paste an API key"
         Provider.Copilot,
         Provider.Grok,
         Provider.Kimi,

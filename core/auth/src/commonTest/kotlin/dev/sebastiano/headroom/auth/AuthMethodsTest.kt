@@ -25,6 +25,8 @@ class AuthMethodsTest {
                 Provider.Kimi to AuthMethod.DeviceCode::class,
                 Provider.ZAi to AuthMethod.ApiKey::class,
                 Provider.OpenCodeGo to AuthMethod.ApiKey::class,
+                Provider.DeepSeek to AuthMethod.ApiKey::class,
+                Provider.Manus to AuthMethod.ApiKey::class,
                 Provider.JetBrains to AuthMethod.Browser::class,
                 Provider.Muse to AuthMethod.DeviceCode::class,
                 Provider.MuseWeb to AuthMethod.ApiKey::class,

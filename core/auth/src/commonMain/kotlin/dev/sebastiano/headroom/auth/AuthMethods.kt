@@ -140,7 +140,9 @@ public class AuthMethods(
             // Muse Web signs in through its isolated Android WebView and stores a session cookie.
             Provider.MuseWeb -> AuthMethod.ApiKey(provider)
             Provider.ZAi,
-            Provider.OpenCodeGo -> AuthMethod.ApiKey(provider)
+            Provider.OpenCodeGo,
+            Provider.DeepSeek,
+            Provider.Manus -> AuthMethod.ApiKey(provider)
         }
 
     /**

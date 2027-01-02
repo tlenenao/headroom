@@ -64,6 +64,8 @@ public class QuotaFetchers(fetchers: List<QuotaFetcher>) {
                     JetBrainsQuotaFetcher(httpClient, clock, jetBrainsLog),
                     MuseQuotaFetcher(httpClient, clock),
                     MuseWebQuotaFetcher(MuseWebUsageReader(httpClient, clock)),
+                    DeepSeekQuotaFetcher(httpClient, clock),
+                    ManusQuotaFetcher(httpClient, clock),
                 ),
             )
     }

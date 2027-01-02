@@ -15,7 +15,10 @@ public enum class Provider(public val id: String, public val displayName: String
     // This connector is the separate developer product Muse Code, not the consumer Muse app.
     // Keep the persisted id stable so existing accounts are not orphaned.
     Muse("muse", "Muse Code"),
-    MuseWeb("muse-web", "Muse");
+    MuseWeb("muse-web", "Muse"),
+    // The prepaid API credit, not the free chat, which has no quota to read.
+    DeepSeek("deepseek", "DeepSeek"),
+    Manus("manus", "Manus");
 
     /**
      * True when each window is its own allowance, like JetBrains licences and workspace seats,
@@ -26,7 +29,7 @@ public enum class Provider(public val id: String, public val displayName: String
 
     /** True when the user signs in by pasting an API key rather than through OAuth. */
     public val usesApiKey: Boolean
-        get() = this == ZAi || this == OpenCodeGo
+        get() = this == ZAi || this == OpenCodeGo || this == DeepSeek || this == Manus
 
     public companion object {
         public fun fromId(id: String): Provider? = entries.firstOrNull { it.id == id }
