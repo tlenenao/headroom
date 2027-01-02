@@ -31,6 +31,16 @@ internal fun LazyListScope.externalAccountItems(
             modifier = modifier.padding(top = SECTION_SPACING),
         )
     }
+    state.externalError?.let { error ->
+        item {
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = modifier,
+            )
+        }
+    }
     items(state.externalAccounts, key = { "external-${it.account.id}" }) { external ->
         ExternalAccountItem(
             external = external,

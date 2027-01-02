@@ -1,12 +1,15 @@
 package dev.sebastiano.headroom.ui
 
+import dev.sebastiano.headroom.ExternalAccountsAccess
 import dev.sebastiano.headroom.MainDispatcherRule
 import dev.sebastiano.headroom.model.FakeQuotaRepository
 import dev.sebastiano.headroom.model.Provider
+import dev.sebastiano.headroom.model.ProviderId
 import dev.sebastiano.headroom.signin.FakeSignInController
 import dev.sebastiano.headroom.signin.SignInState
 import dev.sebastiano.headroom.ui.accounts.AccountsStep
 import dev.sebastiano.headroom.ui.accounts.AccountsViewModel
+import dev.sebastiano.headroom.ui.detail.ExternalAccountActions
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -63,6 +66,40 @@ class AccountsViewModelTest {
             runCurrent()
 
             assertEquals(listOf<Pair<String, String?>>("demo-claude" to "Work"), renames)
+        }
+
+    @Test
+    fun `a failed external action is reported instead of crashing`() =
+        runTest(main.dispatcher) {
+            val failing =
+                AccountsViewModel(
+                    repository = FakeQuotaRepository({ now }),
+                    signInController = signIn,
+                    isDemo = MutableStateFlow(false),
+                    external =
+                        ExternalAccountsAccess(
+                            connect = { _, _ -> error("the sign-in was refused") },
+                            actions =
+                                ExternalAccountActions(
+                                    refresh = { error("offline") },
+                                    remove = { error("storage is locked") },
+                                ),
+                        ),
+                )
+
+            backgroundScope.launch { failing.state.collect {} }
+
+            failing.connectExternal(ProviderId("acme"))
+            runCurrent()
+            assertEquals("the sign-in was refused", failing.state.value.externalError)
+
+            failing.refreshExternal("ext-1")
+            runCurrent()
+            assertEquals("offline", failing.state.value.externalError)
+
+            failing.removeExternal("ext-1")
+            runCurrent()
+            assertEquals("storage is locked", failing.state.value.externalError)
         }
 
     @Test
