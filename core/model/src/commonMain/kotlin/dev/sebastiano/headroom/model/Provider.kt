@@ -18,7 +18,8 @@ public enum class Provider(public val id: String, public val displayName: String
     MuseWeb("muse-web", "Muse"),
     // The prepaid API credit, not the free chat, which has no quota to read.
     DeepSeek("deepseek", "DeepSeek"),
-    Manus("manus", "Manus");
+    Manus("manus", "Manus"),
+    MistralVibe("mistral-vibe", "Mistral Vibe");
 
     /**
      * True when each window is its own allowance, like JetBrains licences and workspace seats,
@@ -29,7 +30,12 @@ public enum class Provider(public val id: String, public val displayName: String
 
     /** True when the user signs in by pasting an API key rather than through OAuth. */
     public val usesApiKey: Boolean
-        get() = this == ZAi || this == OpenCodeGo || this == DeepSeek || this == Manus
+        get() =
+            this == ZAi ||
+                this == OpenCodeGo ||
+                this == DeepSeek ||
+                this == Manus ||
+                this == MistralVibe
 
     public companion object {
         public fun fromId(id: String): Provider? = entries.firstOrNull { it.id == id }

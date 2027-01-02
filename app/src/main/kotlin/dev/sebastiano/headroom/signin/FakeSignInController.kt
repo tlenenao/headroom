@@ -76,7 +76,8 @@ class FakeSignInController(initial: SignInState = SignInState.Idle) : SignInCont
             Provider.ZAi,
             Provider.OpenCodeGo,
             Provider.DeepSeek,
-            Provider.Manus -> SignInState.ApiKey(provider)
+            Provider.Manus,
+            Provider.MistralVibe -> SignInState.ApiKey(provider)
         }
 
     companion object {

@@ -122,7 +122,8 @@ private fun Provider.authenticationMethods(): Set<ProviderAuthenticationMethod> 
         Provider.ZAi,
         Provider.OpenCodeGo,
         Provider.DeepSeek,
-        Provider.Manus -> setOf(ProviderAuthenticationMethod.ApiKey)
+        Provider.Manus,
+        Provider.MistralVibe -> setOf(ProviderAuthenticationMethod.ApiKey)
         Provider.MuseWeb ->
             setOf(
                 ProviderAuthenticationMethod.WebSession,

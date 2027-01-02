@@ -27,6 +27,7 @@ class AuthMethodsTest {
                 Provider.OpenCodeGo to AuthMethod.ApiKey::class,
                 Provider.DeepSeek to AuthMethod.ApiKey::class,
                 Provider.Manus to AuthMethod.ApiKey::class,
+                Provider.MistralVibe to AuthMethod.ApiKey::class,
                 Provider.JetBrains to AuthMethod.Browser::class,
                 Provider.Muse to AuthMethod.DeviceCode::class,
                 Provider.MuseWeb to AuthMethod.ApiKey::class,

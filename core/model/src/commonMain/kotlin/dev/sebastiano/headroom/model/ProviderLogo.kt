@@ -40,6 +40,7 @@ public val Provider.logo: ProviderLogo
             Provider.MuseWeb -> ProviderLogo(MUSE_WEB, MODELS_DEV_VIEWPORT)
             Provider.DeepSeek -> ProviderLogo(DEEPSEEK, MODELS_DEV_VIEWPORT)
             Provider.Manus -> ProviderLogo(MANUS, SMALL_VIEWPORT)
+            Provider.MistralVibe -> ProviderLogo(MISTRAL, MODELS_DEV_VIEWPORT)
         }
 
 private const val MODELS_DEV_VIEWPORT = 40f
@@ -86,3 +87,6 @@ private const val DEEPSEEK =
 
 /** A plain "M": models.dev has no Manus logo, only its placeholder. */
 private const val MANUS = """M4 19V5H7.5L12 12.5L16.5 5H20V19H17V10.5L13 17H11L7 10.5V19Z"""
+
+private const val MISTRAL =
+    """M8.92783 8.88101H13.357V13.3088H17.7861V17.738H17.7835H22.2152V13.3088H26.6418V8.88101H31.0722V26.5949H35.5V31.0241H22.2139V26.5962H17.7861V22.1671H13.3557V26.5949L17.7861 26.5962V31.0241H4.5V26.5949H8.92783V8.88101ZM22.2139 26.5962H26.6418V22.1671H22.2152V26.5962H22.2139Z"""

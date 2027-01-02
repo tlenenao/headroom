@@ -1,6 +1,9 @@
 package dev.sebastiano.headroom.quota
 
+import dev.sebastiano.headroom.model.Provider
 import dev.sebastiano.headroom.model.QuotaErrorKind
+import dev.sebastiano.headroom.model.QuotaResult
+import dev.sebastiano.headroom.model.WindowKind
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -41,13 +44,13 @@ class MistralVibeQuotaFetcherTest {
             )
 
         val snapshot =
-            assertIs<ProviderQuotaResult.Success>(
+            assertIs<QuotaResult.Success>(
                     fetcher(responses)
                         .fetch(ProviderCredentials("oauth-token", accountId = "local-account")),
                 )
                 .snapshot
 
-        assertEquals("mistral-vibe", snapshot.providerId.value)
+        assertEquals(Provider.MistralVibe, snapshot.provider)
         assertEquals("local-account", snapshot.accountId)
         assertEquals("Pro", snapshot.planLabel)
         assertEquals(listOf("vibe_month", "vibe_week"), snapshot.windows.map { it.id })
@@ -58,6 +61,32 @@ class MistralVibeQuotaFetcherTest {
         assertEquals("https://api.mistral.ai/v1/billing/budget", requests[1].url)
         assertTrue(requests.all { it.headers["Authorization"] == "Bearer oauth-token" })
         assertTrue(requests.all { it.sendOnce })
+    }
+
+    @Test
+    fun `shows the five hour window when Billing returns one`() = runTest {
+        val responses =
+            mutableListOf(
+                QuotaHttpResponse(200, body = """{"plan_name":"INDIVIDUAL"}"""),
+                QuotaHttpResponse(
+                    200,
+                    body =
+                        """{"vibe_budget":{"included":true,"usage_percentage":5,
+                        "windows":[{"name":"month","usage_percentage":5},
+                        {"name":"5h","usage_percentage":30,
+                        "resets_at":"2027-01-02T17:00:00Z"}]}}""",
+                ),
+            )
+
+        val snapshot =
+            assertIs<QuotaResult.Success>(
+                    fetcher(responses).fetch(ProviderCredentials("key", accountId = "a")),
+                )
+                .snapshot
+
+        assertEquals(listOf("vibe_month", "vibe_5h"), snapshot.windows.map { it.id })
+        assertEquals(WindowKind.Session, snapshot.windows[1].kind)
+        assertEquals(true, snapshot.windows[1].isSecondary)
     }
 
     @Test
@@ -73,7 +102,7 @@ class MistralVibeQuotaFetcherTest {
             )
 
         val snapshot =
-            assertIs<ProviderQuotaResult.Success>(
+            assertIs<QuotaResult.Success>(
                     fetcher(responses).fetch(ProviderCredentials("token", accountId = "a")),
                 )
                 .snapshot
@@ -95,7 +124,7 @@ class MistralVibeQuotaFetcherTest {
             )
 
         val snapshot =
-            assertIs<ProviderQuotaResult.Success>(
+            assertIs<QuotaResult.Success>(
                     fetcher(responses).fetch(ProviderCredentials("token", accountId = "a")),
                 )
                 .snapshot
@@ -113,19 +142,18 @@ class MistralVibeQuotaFetcherTest {
             )
 
         val failure =
-            assertIs<ProviderQuotaResult.Failure>(
+            assertIs<QuotaResult.Failure>(
                 fetcher(responses).fetch(ProviderCredentials("token", accountId = "a")),
             )
 
         assertEquals(QuotaErrorKind.Access, failure.kind)
-        assertTrue("permission" in failure.message)
     }
 
     @Test
     fun `maps expired sign in and malformed budget separately`() = runTest {
         val authResponses = mutableListOf(QuotaHttpResponse(401), QuotaHttpResponse(401))
         val auth =
-            assertIs<ProviderQuotaResult.Failure>(
+            assertIs<QuotaResult.Failure>(
                 fetcher(authResponses).fetch(ProviderCredentials("expired", accountId = "a")),
             )
         assertEquals(QuotaErrorKind.Auth, auth.kind)
@@ -136,7 +164,7 @@ class MistralVibeQuotaFetcherTest {
                 QuotaHttpResponse(200, body = "{not-json"),
             )
         val parse =
-            assertIs<ProviderQuotaResult.Failure>(
+            assertIs<QuotaResult.Failure>(
                 fetcher(parseResponses).fetch(ProviderCredentials("token", accountId = "a")),
             )
         assertEquals(QuotaErrorKind.Parse, parse.kind)

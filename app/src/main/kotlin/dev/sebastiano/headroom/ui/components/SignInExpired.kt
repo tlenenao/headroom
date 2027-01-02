@@ -47,6 +47,7 @@ internal fun apiKeyConsoleName(provider: Provider): String =
     when (provider) {
         Provider.OpenCodeGo -> stringResource(R.string.api_key_console_opencode)
         Provider.ZAi -> stringResource(R.string.api_key_console_zai)
+        Provider.MistralVibe -> stringResource(R.string.api_key_console_mistral)
         else -> provider.displayName
     }
 

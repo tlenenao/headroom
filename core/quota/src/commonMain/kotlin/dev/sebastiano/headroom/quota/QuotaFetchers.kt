@@ -66,6 +66,7 @@ public class QuotaFetchers(fetchers: List<QuotaFetcher>) {
                     MuseWebQuotaFetcher(MuseWebUsageReader(httpClient, clock)),
                     DeepSeekQuotaFetcher(httpClient, clock),
                     ManusQuotaFetcher(httpClient, clock),
+                    MistralVibeQuotaFetcher(httpClient, clock),
                 ),
             )
     }

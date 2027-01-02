@@ -47,5 +47,6 @@ struct ProviderColors {
         "muse": 215,
         "deepseek": 255,
         "manus": 20,
+        "mistral-vibe": 70,
     ]
 }

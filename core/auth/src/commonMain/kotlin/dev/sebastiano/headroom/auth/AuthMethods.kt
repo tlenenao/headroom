@@ -142,7 +142,8 @@ public class AuthMethods(
             Provider.ZAi,
             Provider.OpenCodeGo,
             Provider.DeepSeek,
-            Provider.Manus -> AuthMethod.ApiKey(provider)
+            Provider.Manus,
+            Provider.MistralVibe -> AuthMethod.ApiKey(provider)
         }
 
     /**
